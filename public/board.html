@@ -43,7 +43,7 @@ async function load() {
   showDueToday(cards);
   host.replaceChildren();
   for (const l of lists) {
-    const el = document.createElement('div'); el.className = 'list';
+    const el = document.createElement('div'); el.className = 'list'; el.dataset.id = l.id;
     el.ondragover = (e) => { if (dragging) { e.preventDefault(); el.classList.add('over'); } };
     el.ondragleave = (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); };
     el.ondrop = async (e) => {
@@ -134,7 +134,10 @@ async function load() {
     cform.append(cin, cbtn);
     cform.onsubmit = async (e) => {
       e.preventDefault(); err.textContent = '';
-      try { await api('/lists/' + l.id + '/cards', { method: 'POST', body: { title: cin.value } }); load(); } catch (ex) { show(ex); }
+      try { await api('/lists/' + l.id + '/cards', { method: 'POST', body: { title: cin.value } });
+        await load();
+        host.querySelector('.list[data-id="' + l.id + '"] .addcard input')?.focus(); // ready for the next task
+      } catch (ex) { show(ex); }
     };
     if (canEdit) el.append(cform);
     host.append(el);
