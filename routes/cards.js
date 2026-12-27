@@ -24,7 +24,27 @@ router.get('/:id', (req, res) => {
   card.labels = db.prepare('SELECT id, name, color FROM card_labels WHERE card_id = ? ORDER BY id').all(card.id);
   card.items = db.prepare('SELECT id, text, done FROM checklist_items WHERE card_id = ? ORDER BY position, id')
     .all(card.id).map((i) => ({ ...i, done: !!i.done }));
+  // The public link is only revealed to people who can manage it (not viewers).
+  const manage = roleForCard(card.id, req.user.id) !== 'viewer';
+  card.can_share = manage;
+  if (manage) card.share_token = db.prepare('SELECT share_token FROM cards WHERE id = ?').get(card.id).share_token;
   res.json(card);
+});
+
+// Turn on a public, read-only link for this card (anyone with the link can view it, no login).
+router.post('/:id/share', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
+  const cur = db.prepare('SELECT share_token FROM cards WHERE id = ?').get(req.params.id).share_token;
+  const token = cur || require('crypto').randomBytes(24).toString('base64url');
+  db.prepare('UPDATE cards SET share_token = ? WHERE id = ?').run(token, req.params.id);
+  res.json({ share_token: token });
+});
+
+// Turn the public link off. The old link stops working at once.
+router.delete('/:id/share', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
+  db.prepare('UPDATE cards SET share_token = NULL WHERE id = ?').run(req.params.id);
+  res.status(204).end();
 });
 
 router.patch('/:id', (req, res) => {

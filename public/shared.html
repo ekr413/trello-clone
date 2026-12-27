@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Shared card</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div><strong>My To-do list</strong></div></header>
+<main class="shared-card" id="card"><p class="hint">Loading...</p></main>
+<p class="hint" style="text-align:center;color:#fff">Have an account? <a href="login.html" style="color:#fff">Log in</a></p>
+<script src="app.js"></script>
+<script>
+(async () => {
+  const host = document.getElementById('card');
+  const token = new URLSearchParams(location.search).get('t') || '';
+  let c;
+  try {
+    const r = await fetch('/api/shared/' + encodeURIComponent(token));
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Not available');
+    c = data;
+  } catch (e) { host.replaceChildren(h('h2', { textContent: 'Card not available' }), h('p', { className: 'hint', textContent: e.message })); return; }
+  document.title = c.title;
+  const done = c.items.filter((i) => i.done).length;
+  const when = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); };
+  host.replaceChildren(
+    h('p', { className: 'hint', textContent: 'Shared with you \u00B7 read only' }),
+    h('h1', { textContent: c.title }),
+    ...(c.labels.length ? [h('div', { className: 'labels' }, ...c.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color, textContent: k.name })))] : []),
+    h('div', { className: 'badges' },
+      ...(c.priority ? [h('span', { className: 'badge prio-' + c.priority, textContent: '\u2691 ' + c.priority[0].toUpperCase() + c.priority.slice(1) })] : []),
+      ...(c.due_date ? [h('span', { className: 'badge', textContent: '\u{1F4C5} Due ' + when(c.due_date) })] : [])),
+    ...(c.description ? [h('h3', { textContent: 'Description' }), h('p', { className: 'desc', textContent: c.description })] : []),
+    ...(c.items.length ? [h('h3', { textContent: 'Checklist (' + done + '/' + c.items.length + ')' }),
+      ...c.items.map((i) => h('div', { className: 'item' + (i.done ? ' done' : '') }, h('input', { type: 'checkbox', checked: i.done, disabled: true }), h('span', { textContent: i.text })))] : []));
+})();
+</script>
+</body></html>

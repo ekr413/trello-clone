@@ -276,3 +276,10 @@ header .settings-btn { margin-right: 8px; white-space: nowrap; }
 
 input.inline-edit{font:inherit;font-weight:inherit;padding:2px 6px;margin:-3px -7px;border-radius:6px;max-width:100%}
 .board a,.cardbox>span,.list>strong{cursor:pointer}
+
+.shared-card{max-width:640px;margin:32px auto;padding:24px;background:var(--surface);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.shared-card h1{margin:.2rem 0 .6rem;font-size:1.6rem}
+.shared-card .desc{white-space:pre-wrap}
+.sharebox{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap}
+.sharebox input{flex:1;min-width:180px}
+@media(max-width:700px){.shared-card{margin:16px 12px}}

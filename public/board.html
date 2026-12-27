@@ -76,6 +76,24 @@ async function openCard(cardId) {
     itemText, h('button', { textContent: 'Add' }));
   const bar = h('div', { className: 'bar' }, h('div', { style: 'width:' + (card.items.length ? Math.round(done / card.items.length * 100) : 0) + '%' }));
 
+  // Public read-only link for people who are not on the board (off by default).
+  let pub = [];
+  if (card.can_share) {
+    if (card.share_token) {
+      const url = location.origin + '/shared.html?t=' + card.share_token;
+      const box = h('input', { readOnly: true, value: url, title: 'Anyone with this link can view this card', onfocus: (e) => e.target.select() });
+      const copy = h('button', { type: 'button', className: 'secondary', textContent: 'Copy',
+        onclick: async () => { try { await navigator.clipboard.writeText(url); copy.textContent = '\u2713 Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 2000); } catch { box.select(); } } });
+      pub = [h('h3', { textContent: 'Public link' }),
+        h('p', { className: 'hint', textContent: 'Anyone with this link can view this card (read only, no login). They cannot see the rest of the board.' }),
+        h('div', { className: 'sharebox' }, box, copy,
+          h('button', { type: 'button', className: 'danger', textContent: 'Stop sharing', onclick: () => act(() => api('/cards/' + cardId + '/share', { method: 'DELETE' })) }))];
+    } else {
+      pub = [h('h3', { textContent: 'Public link' }),
+        h('p', { className: 'hint', textContent: 'Share this card with someone who is not on the board. They get a read-only view, no login needed.' }),
+        h('div', { className: 'sharebox' }, h('button', { type: 'button', textContent: 'Create public link', onclick: () => act(() => api('/cards/' + cardId + '/share', { method: 'POST' })) }))];
+    }
+  }
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, title, copyBtn, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
     ...(canEdit ? [] : [h('p', { className: 'hint', textContent: 'You have view-only access to this board.' })]),
@@ -84,7 +102,7 @@ async function openCard(cardId) {
     h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, ...(canEdit ? [clearDue] : [])),
     h('h3', { textContent: 'Description' }), desc,
     h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
-    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), msg));
+    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...pub, msg));
 }
 
 async function load() {

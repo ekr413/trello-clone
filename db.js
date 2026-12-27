@@ -57,6 +57,11 @@ CREATE TABLE IF NOT EXISTS checklist_items (
 );
 `);
 // Migration for databases created before due dates existed.
+// Optional public read-only link for a single card (null = not shared).
+if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'share_token')) {
+  db.exec('ALTER TABLE cards ADD COLUMN share_token TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS cards_share_token ON cards(share_token) WHERE share_token IS NOT NULL');
+}
 if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'due_date')) {
   db.exec('ALTER TABLE cards ADD COLUMN due_date TEXT');
 }

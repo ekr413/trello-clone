@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const app = express();
 app.use(express.json());
+app.use('/api/shared', require('./routes/shared'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/boards', require('./routes/boards'));
 app.use('/api/invitations', require('./routes/invitations'));
