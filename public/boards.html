@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My boards</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><strong>Trello Clone</strong><div><span id="who"></span><button class="secondary" id="logout">Log out</button></div></header>
+<main>
+<div class="boards" id="boards"></div>
+<form class="new" id="new"><input id="title" placeholder="New board title" maxlength="100" required><button type="submit">Create board</button></form>
+<p class="error" id="error"></p>
+</main>
+<script src="app.js"></script>
+<script>
+if (!localStorage.getItem('token')) location.href = '/login.html';
+const list = document.getElementById('boards'), err = document.getElementById('error');
+const show = (e) => (err.textContent = e.message);
+
+async function load() {
+  const boards = await api('/boards');
+  list.replaceChildren();
+  if (!boards.length) { const p = document.createElement('p'); p.textContent = 'No boards yet. Create your first one below.'; list.append(p); }
+  for (const b of boards) {
+    const el = document.createElement('div'); el.className = 'board';
+    const name = document.createElement('strong'); name.textContent = b.title;
+    const actions = document.createElement('div');
+    const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Rename';
+    rename.onclick = async () => {
+      const t = prompt('New title', b.title);
+      if (t && t.trim()) { try { await api('/boards/' + b.id, { method: 'PATCH', body: { title: t } }); load(); } catch (e) { show(e); } }
+    };
+    const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Delete';
+    del.onclick = async () => {
+      if (confirm('Delete "' + b.title + '"?')) { try { await api('/boards/' + b.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
+    };
+    actions.append(rename, del); el.append(name, actions); list.append(el);
+  }
+}
+document.getElementById('new').addEventListener('submit', async (e) => {
+  e.preventDefault(); err.textContent = '';
+  try { await api('/boards', { method: 'POST', body: { title: document.getElementById('title').value } }); e.target.reset(); load(); } catch (ex) { show(ex); }
+});
+document.getElementById('logout').onclick = () => { localStorage.removeItem('token'); location.href = '/login.html'; };
+api('/auth/me').then((u) => (document.getElementById('who').textContent = u.email)).then(load).catch(show);
+</script>
+</body></html>

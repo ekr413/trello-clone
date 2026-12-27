@@ -1,0 +1,10 @@
+const express = require('express');
+const path = require('path');
+const app = express();
+app.use(express.json());
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/boards', require('./routes/boards'));
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('/', (req, res) => res.redirect('/boards.html'));
+const port = process.env.PORT || 3000;
+app.listen(port, () => console.log(`http://localhost:${port}`));

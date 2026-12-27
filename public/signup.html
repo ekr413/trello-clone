@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign up</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="card">
+<h1>Sign up</h1>
+<form id="form">
+<label>Email<input name="email" type="email" required autocomplete="email"></label>
+<label>Password (min 8 characters)<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+<p class="error" id="error"></p>
+<button type="submit">Create account</button>
+</form>
+<p>Already have an account? <a href="login.html">Log in</a></p>
+</div>
+<script src="app.js"></script><script>authForm('/auth/signup');</script>
+</body></html>

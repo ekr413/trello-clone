@@ -1,3 +1,11 @@
 # Trello Clone
 
-A basic Trello-style kanban board app.
+Basic Trello-style app. Step 1: email/password signup and login, with multiple private boards per user.
+
+## Run
+```
+npm install
+cp .env.example .env   # optional; set JWT_SECRET
+npm start
+```
+Open http://localhost:3000. Stack: Node, Express, SQLite, plain HTML/CSS/JS.

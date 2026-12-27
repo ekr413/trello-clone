@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #0079bf; color: #172b4d; min-height: 100vh; }
+.card { background: #fff; max-width: 360px; margin: 80px auto; padding: 24px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+h1 { margin-top: 0; font-size: 1.4rem; }
+input { width: 100%; padding: 10px; margin: 6px 0 12px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+button { padding: 10px 14px; border: 0; border-radius: 4px; background: #0079bf; color: #fff; font-size: 1rem; cursor: pointer; }
+button.secondary { background: #ebecf0; color: #172b4d; }
+button.danger { background: #c9372c; }
+.error { color: #c9372c; min-height: 1.2em; margin: 0 0 8px; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: rgba(0,0,0,.25); color: #fff; }
+header span { margin-right: 12px; }
+main { padding: 24px; max-width: 900px; margin: 0 auto; }
+.boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.board { background: #fff; border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.board strong { word-break: break-word; }
+.board div { display: flex; gap: 6px; }
+.board button { padding: 6px 10px; font-size: .85rem; }
+.new { display: flex; gap: 8px; } .new input { margin: 0; }
+p.hint { text-align: center; }
