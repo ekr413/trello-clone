@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { sendInvite } = require('../mailer');
+const live = require('../live');
 const router = express.Router();
 const whoAmI = (id) => { const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(id); return u.name || u.email; };
 router.use(requireAuth);
@@ -237,6 +238,7 @@ router.post('/:id/invites', async (req, res) => {
     if (db.prepare('SELECT 1 FROM card_members WHERE card_id = ? AND user_id = ?').get(card.id, user.id)) return res.status(409).json({ error: 'That person already has this card.' });
     if (db.prepare("SELECT 1 FROM invitations WHERE card_id = ? AND invitee_id = ? AND status = 'pending'").get(card.id, user.id)) return res.status(409).json({ error: 'That person already has a pending invitation.' });
     const id = db.prepare('INSERT INTO invitations (board_id, card_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?, ?)').run(card.board_id, card.id, req.user.id, user.id, role).lastInsertRowid;
+    live.toUser(user.id, { type: 'refresh' });
     const mail = await sendInvite({ userId: req.user.id, to: email, inviter: whoAmI(req.user.id), what: 'card', title: db.prepare('SELECT title FROM cards WHERE id = ?').get(card.id).title, role, hasAccount: true });
     return res.status(201).json({ id: 'i' + id, email, role, mail });
   }

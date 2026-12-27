@@ -1,8 +1,10 @@
+// Identifies this tab, so live updates caused by our own changes can be ignored.
+const CLIENT_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 async function api(path, options = {}) {
   const token = localStorage.getItem('token');
   const res = await fetch('/api' + path, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    headers: { 'Content-Type': 'application/json', 'X-Client-Id': CLIENT_ID, ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/signup')) {

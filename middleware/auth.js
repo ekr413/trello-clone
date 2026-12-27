@@ -15,4 +15,5 @@ function requireAuth(req, res, next) {
     res.status(401).json({ error: 'Unauthorized' });
   }
 }
-module.exports = { sign, requireAuth };
+const verify = (token) => jwt.verify(token, SECRET);
+module.exports = { sign, requireAuth, verify };

@@ -11,7 +11,7 @@
 <form class="new" id="new"><input id="title" placeholder="New board title" maxlength="100" required><button type="submit">Create board</button></form>
 <p class="error" id="error"></p>
 </main>
-<script src="app.js"></script>
+<script src="app.js"></script><script src="live.js"></script>
 <script>
 if (!localStorage.getItem('token')) location.href = '/login.html';
 const list = document.getElementById('boards'), box = document.getElementById('invites'), err = document.getElementById('error');
@@ -43,26 +43,46 @@ async function loadSharedCards() {
     ...cards.map((c) => h('a', { className: 'sharedcard', href: '/card.html?id=' + c.id },
       h('strong', { textContent: c.title }), h('small', { textContent: 'From ' + c.owner_email + ' \u00B7 ' + (c.role === 'viewer' ? 'view only' : 'you can edit') }))));
 }
-// Progress graph: share of boards, cards and checklist tasks that are done, then cards done per board.
+// Progress graph: rings for boards, cards and checklist tasks done, then a bar of cards done per board.
+const pctOf = (done, total) => (total ? Math.floor(done / total * 100) : 0); // floor: 100% only when everything is done
+function ring(label, done, total, unit) {
+  const svg = (tag, attrs) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  };
+  const pct = pctOf(done, total);
+  const chart = svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' });
+  const circle = { cx: 50, cy: 50, r: 42, pathLength: 100 };
+  chart.append(svg('circle', { ...circle, class: 'ringtrack' }));
+  if (pct) chart.append(svg('circle', { ...circle, class: 'ringfill', 'stroke-dasharray': pct + ' 100', transform: 'rotate(-90 50 50)' }));
+  return h('div', { className: 'stat', title: label + ': ' + done + ' of ' + total + ' ' + unit + ' done' },
+    h('div', { className: 'ring' }, chart, h('strong', { textContent: total ? pct + '%' : '\u2013' })),
+    h('div', {}, h('span', { className: 'name', textContent: label }),
+      h('small', { textContent: total ? done + ' of ' + total + ' done' : 'none yet' })));
+}
+function boardBar(b) {
+  const pct = pctOf(b.cards_done, b.cards_total);
+  const fill = h('div'); fill.style.width = pct + '%';
+  return h('a', { className: 'meter', href: '/board.html?id=' + b.id, title: b.title + ': ' + b.cards_done + ' of ' + b.cards_total + ' cards done' },
+    h('span', { className: 'name', textContent: b.title }),
+    h('span', { className: 'value', textContent: b.cards_total ? b.cards_done + '/' + b.cards_total + ' cards' : 'no cards yet' }),
+    h('strong', { textContent: b.cards_total ? pct + '%' : '\u2013' }),
+    h('div', { className: 'track' }, fill));
+}
 async function loadProgress() {
   const box = document.getElementById('progress');
   const boards = await api('/boards/stats');
   box.hidden = !boards.length; box.replaceChildren();
   if (!boards.length) return;
   const sum = (key) => boards.reduce((n, b) => n + b[key], 0);
-  const meter = (label, done, total, unit) => {
-    const pct = total ? Math.floor(done / total * 100) : 0; // floor: 100% only when everything is done
-    const fill = h('div'); fill.style.width = pct + '%';
-    return h('div', { className: 'meter', title: label + ': ' + done + ' of ' + total + ' ' + unit + ' done' },
-      h('span', { className: 'name', textContent: label }), h('div', { className: 'track' }, fill),
-      h('span', { className: 'value', textContent: total ? pct + '% (' + done + '/' + total + ')' : 'none yet' }));
-  };
   box.append(h('h2', { textContent: 'Progress' }),
-    meter('Boards', boards.filter((b) => b.cards_total && b.cards_done === b.cards_total).length, boards.length, 'boards'),
-    meter('Cards', sum('cards_done'), sum('cards_total'), 'cards'),
-    meter('Checklist tasks', sum('items_done'), sum('items_total'), 'tasks'),
+    h('div', { className: 'stats' },
+      ring('Boards', boards.filter((b) => b.cards_total && b.cards_done === b.cards_total).length, boards.length, 'boards'),
+      ring('Cards', sum('cards_done'), sum('cards_total'), 'cards'),
+      ring('Checklist tasks', sum('items_done'), sum('items_total'), 'tasks')),
     h('h3', { textContent: 'Cards done on each board' }),
-    ...boards.map((b) => meter(b.title, b.cards_done, b.cards_total, 'cards')));
+    ...boards.map(boardBar));
 }
 async function loadBoards() {
   const boards = await api('/boards');
@@ -115,6 +135,9 @@ document.getElementById('new').addEventListener('submit', async (e) => {
   try { await api('/boards', { method: 'POST', body: { title: document.getElementById('title').value } }); e.target.reset(); load(); } catch (ex) { show(ex); }
 });
 document.getElementById('logout').onclick = () => { localStorage.removeItem('token'); location.href = '/login.html'; };
-showGreeting().then((u) => { me = u.id; }).then(load).catch(show);
+let staleList = false;
+function refreshList() { if (document.querySelector('input.inline-edit')) { staleList = true; return; } staleList = false; load(); }
+document.addEventListener('focusout', () => setTimeout(() => staleList && refreshList(), 300));
+showGreeting().then((u) => { me = u.id; }).then(load).then(() => liveConnect({ onRefresh: refreshList, onReconnect: refreshList })).catch(show);
 </script>
 </body></html>

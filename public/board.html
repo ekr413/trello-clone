@@ -4,9 +4,10 @@
 <body>
 <header><div><a href="boards.html">&larr; Boards</a> &nbsp; <strong id="name"></strong> &nbsp; <button class="secondary" id="members">Members</button> <span class="tag" id="role-tag" hidden></span> <a id="inv" href="boards.html" hidden></a></div><div><span id="who"></span><button class="secondary" id="logout">Log out</button></div></header>
 <p class="error" id="error" style="padding:0 24px"></p>
+<section class="duetoday" id="duetoday" hidden></section>
 <div class="lists" id="lists"></div>
 <div class="overlay" id="modal" hidden></div>
-<script src="app.js"></script><script src="carddialog.js"></script>
+<script src="app.js"></script><script src="carddialog.js"></script><script src="live.js"></script>
 <script>
 if (!localStorage.getItem('token')) goToLogin();
 const id = new URLSearchParams(location.search).get('id');
@@ -19,11 +20,27 @@ let canEdit = true; // false for viewers: the page is read-only (the server enfo
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function fmtDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
 
+// Unfinished tasks due today, listed above the lists.
+function showDueToday(cards) {
+  const box = document.getElementById('duetoday');
+  const due = cards.filter((c) => c.due_date === today() && !c.done);
+  box.hidden = false;
+  box.replaceChildren(h('strong', { textContent: 'Due today (' + due.length + ')' }),
+    ...(due.length ? due.map((c) => h('button', { type: 'button', className: 'secondary', textContent: c.title, onclick: () => openCard(c.id) }))
+      : [h('span', { className: 'none', textContent: 'Nothing due today' })]));
+}
+// "Today" changes at midnight, and a sleeping computer can miss that timer, so also check on returning to the tab.
+let shownDay = today();
+function checkDay() { if (today() !== shownDay) { shownDay = today(); refreshBoard(); } }
+setInterval(checkDay, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
+
 // Card details dialog: title, labels, due date, description, checklist.
 function openCard(cardId) { return openCardDialog(cardId, { boardId: id, onClose: load, onError: show }); }
 
 async function load() {
   const [lists, cards] = await Promise.all([api('/boards/' + id + '/lists'), api('/boards/' + id + '/cards')]);
+  showDueToday(cards);
   host.replaceChildren();
   for (const l of lists) {
     const el = document.createElement('div'); el.className = 'list';
@@ -83,10 +100,13 @@ async function load() {
         load();
       };
       if (c.done) ce.classList.add('isdone');
-      ce.append(check, ctitle);
+      ce.append(h('div', { className: 'titlerow' }, check, ctitle));
       const badges = [];
       if (c.priority) { ce.classList.add('p-' + c.priority); badges.push(h('span', { className: 'badge prio-' + c.priority, textContent: '\u2691 ' + c.priority[0].toUpperCase() + c.priority.slice(1) })); }
-      if (c.due_date) badges.push(h('span', { className: 'badge' + (c.due_date < today() ? ' overdue' : ''), textContent: '\u{1F4C5} ' + fmtDate(c.due_date) }));
+      if (c.due_date) {
+        const isToday = c.due_date === today() && !c.done;
+        badges.push(h('span', { className: 'badge' + (c.due_date < today() ? ' overdue' : isToday ? ' today' : ''), textContent: '\u{1F4C5} ' + (isToday ? 'Due today' : fmtDate(c.due_date)) }));
+      }
       if (c.items_total) badges.push(h('span', { className: 'badge' + (c.items_done === c.items_total ? ' complete' : ''), textContent: '\u2611 ' + c.items_done + '/' + c.items_total }));
       if (c.comment_count) badges.push(h('span', { className: 'badge', textContent: '\u{1F4AC} ' + c.comment_count, title: c.comment_count + (c.comment_count === 1 ? ' comment' : ' comments') }));
       if (c.description) badges.push(h('span', { className: 'badge', textContent: '\u2261', title: 'Has a description' }));
@@ -138,11 +158,30 @@ api('/invitations').then((list) => {
   const a = document.getElementById('inv');
   a.textContent = '\u2709 ' + list.length + (list.length === 1 ? ' invitation' : ' invitations'); a.hidden = false;
 }).catch(() => {});
-api('/boards/' + id).then(async (b) => { document.getElementById('name').textContent = b.title; document.title = b.title; await greeted;
+// Board name, role tag and whether this person may edit (can change while the page is open).
+function applyBoard(b) {
+  document.getElementById('name').textContent = b.title; document.title = b.title;
   canEdit = b.role !== 'viewer';
+  const t = document.getElementById('role-tag'); t.textContent = 'View only'; t.hidden = canEdit;
+}
+// Live updates: refetch, but never yank the page out from under a drag or a rename in progress.
+let stale = false;
+async function refreshBoard() {
+  if (dragging || document.querySelector('input.inline-edit')) { stale = true; return; }
+  stale = false;
+  try { applyBoard(await api('/boards/' + id)); } catch (e) { if (e.message !== 'Unauthorized') location.href = '/boards.html'; return; }
+  try { await load(); } catch (e) { show(e); }
+}
+document.addEventListener('dragend', () => setTimeout(() => stale && refreshBoard(), 100));
+document.addEventListener('focusout', () => setTimeout(() => stale && refreshBoard(), 300));
+api('/boards/' + id).then(async (b) => { applyBoard(b); await greeted;
   const want = new URLSearchParams(location.search).get('card');
   if (want) setTimeout(() => openCard(Number(want)), 0); // opened from a shared card link
-  if (!canEdit) { const t = document.getElementById('role-tag'); t.textContent = 'View only'; t.hidden = false; } return load(); })
-  .catch((e) => { show(e); });
+  await load();
+  liveConnect({ board: id,
+    onChange: (m) => { refreshBoard(); if (m.card) refreshOpenCard(m.card); },
+    onReconnect: () => { refreshBoard(); if (currentCardDialog) refreshOpenCard(currentCardDialog.cardId); },
+    onDenied: () => { location.href = '/boards.html'; } });
+}).catch((e) => { show(e); });
 </script>
 </body></html>

@@ -4,6 +4,8 @@
 //   opts.onClose  - called after the dialog closes (refresh the page behind it)
 //   opts.onError  - called with an Error when the card cannot be opened
 //   opts.invited  - (internal) {email, mail} just invited, to show what happened with the email
+// The dialog currently open (if any), so live updates can refresh it without losing what you are typing.
+let currentCardDialog = null;
 const CARD_COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
 
 async function openCardDialog(cardId, opts = {}) {
@@ -17,7 +19,7 @@ async function openCardDialog(cardId, opts = {}) {
   if (opts.boardId) history.replaceState(null, '', '/board.html?id=' + opts.boardId + '&card=' + cardId);
   const close = () => {
     if (opts.boardId) history.replaceState(null, '', '/board.html?id=' + opts.boardId);
-    overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null;
+    overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null; currentCardDialog = null;
     if (opts.onClose) opts.onClose();
   };
   overlay.onclick = (e) => { if (e.target === overlay) close(); };
@@ -123,6 +125,16 @@ async function openCardDialog(cardId, opts = {}) {
     ...(canEdit ? [draft, h('div', { className: 'row' }, h('button', { type: 'button', textContent: 'Comment', onclick: post }), h('span', { className: 'hint', textContent: 'Ctrl+Enter to post' }))]
       : [h('p', { className: 'hint', textContent: 'Viewers can read comments but not write them.' })])];
   loadComments();
+  currentCardDialog = {
+    cardId: Number(cardId), comments: loadComments,
+    typing: () => overlay.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName),
+    // Re-render from fresh data (keeps scroll). If the card is gone or no longer visible, quietly close.
+    async reopen() {
+      const top = overlay.scrollTop;
+      await openCardDialog(cardId, { ...opts, onError: () => { overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null; currentCardDialog = null; if (opts.boardId) history.replaceState(null, '', '/board.html?id=' + opts.boardId); } });
+      overlay.scrollTop = top;
+    },
+  };
 
   // ---- Share with specific people: they get this one card (full dialog), not the board.
   let people = [];
@@ -189,4 +201,11 @@ async function openCardDialog(cardId, opts = {}) {
     h('h3', { textContent: 'Description' }), desc,
     h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
     ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...comments, ...people, ...pub, ...leave, msg));
+}
+
+// A change to this card arrived live: refresh the open dialog. If you are typing in it, only the comments update.
+function refreshOpenCard(cardId) {
+  const d = currentCardDialog;
+  if (!d || d.cardId !== Number(cardId)) return;
+  if (d.typing()) d.comments(); else d.reopen();
 }

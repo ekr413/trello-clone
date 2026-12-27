@@ -41,7 +41,6 @@ CREATE TABLE IF NOT EXISTS invitations (
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_pending_invite ON invitations(board_id, invitee_id) WHERE status = 'pending';
 -- Invitations to an email address that has no account yet. They become normal invitations when that person signs up.
 CREATE TABLE IF NOT EXISTS email_invites (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

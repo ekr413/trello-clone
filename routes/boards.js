@@ -3,6 +3,7 @@ const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { access, ROLES, roleForBoard, blocked } = require('../access');
 const { sendInvite } = require('../mailer');
+const live = require('../live');
 const router = express.Router();
 const whoAmI = (id) => { const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(id); return u.name || u.email; };
 router.use(requireAuth);
@@ -86,6 +87,7 @@ router.post('/:id/invites', async (req, res) => {
     return res.status(409).json({ error: 'That person already has a pending invitation.' });
   const id = db.prepare('INSERT INTO invitations (board_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?)')
     .run(req.params.id, req.user.id, user.id, role).lastInsertRowid;
+  live.toUser(user.id, { type: 'refresh' }); // their open pages show the new invitation at once
   const mail = await sendInvite({ userId: req.user.id, to: user.email, inviter: whoAmI(req.user.id), what: 'board', title: db.prepare('SELECT title FROM boards WHERE id = ?').get(req.params.id).title, role, hasAccount: true });
   res.status(201).json({ id, email: user.email, role, mail });
 });
