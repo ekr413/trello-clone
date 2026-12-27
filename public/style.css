@@ -30,3 +30,6 @@ header a { color: #fff; }
 .cardbox small { color: #5e6c84; white-space: pre-wrap; word-break: break-word; }
 .addcard { display: flex; gap: 6px; }
 .addcard input { margin: 0; padding: 6px; }
+.cardbox { cursor: grab; }
+.cardbox.dragging { opacity: .4; }
+.list.over { outline: 2px dashed #0079bf; }
