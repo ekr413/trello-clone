@@ -30,7 +30,7 @@ async function openCardDialog(cardId, opts = {}) {
   const save = (fields) => { pending = pending.then(() => api('/cards/' + cardId, { method: 'PATCH', body: fields })).catch(fail); };
   const act = async (fn) => {
     msg.textContent = '';
-    try { await pending; const out = await fn(); openCardDialog(cardId, { ...opts, invited: out && out.invited }); } catch (e) { fail(e); }
+    try { await pending; const out = await fn(); openCardDialog(cardId, { ...opts, invited: out && out.invited, focusItem: !!(out && out.focusItem) }); } catch (e) { fail(e); }
   };
   const copyText = async (btn, text, label) => {
     try { await navigator.clipboard.writeText(text); btn.textContent = '\u2713 ' + label; setTimeout(() => { btn.textContent = btn.dataset.label; }, 2000); } catch { prompt('Copy this link:', text); }
@@ -71,7 +71,7 @@ async function openCardDialog(cardId, opts = {}) {
       ...(canEdit ? [h('button', { className: 'x', textContent: '\u00D7', title: 'Delete item', onclick: () => act(() => api('/items/' + i.id, { method: 'DELETE' })) })] : []));
   });
   const itemText = h('input', { placeholder: 'Add a checklist item', maxLength: 200, required: true });
-  const itemForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/items', { method: 'POST', body: { text: itemText.value } })); } },
+  const itemForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(async () => { await api('/cards/' + cardId + '/items', { method: 'POST', body: { text: itemText.value } }); return { focusItem: true }; }); } },
     itemText, h('button', { textContent: 'Add' }));
   const bar = h('div', { className: 'bar' }, h('div', { style: 'width:' + (card.items.length ? Math.round(done / card.items.length * 100) : 0) + '%' }));
 
@@ -182,6 +182,36 @@ async function openCardDialog(cardId, opts = {}) {
     }
   }
 
+  // ---- Move to another board (the owner of this card's board only).
+  let move = [];
+  if (card.role === 'owner' && card.via === 'board') {
+    let others = [];
+    try { others = (await api('/boards')).filter((b) => b.id !== card.board_id && b.role !== 'viewer'); } catch (e) { fail(e); }
+    if (others.length) {
+      const boardSel = h('select', { title: 'Board' }, h('option', { value: '', textContent: 'Choose a board\u2026' }), ...others.map((b) => h('option', { value: b.id, textContent: b.title })));
+      const listSel = h('select', { title: 'List', disabled: true });
+      const moveBtn = h('button', { type: 'button', textContent: 'Move', disabled: true });
+      boardSel.onchange = async () => {
+        const chosen = boardSel.value;
+        listSel.replaceChildren(); listSel.disabled = moveBtn.disabled = true; msg.textContent = '';
+        if (!chosen) return;
+        try {
+          const lists = await api('/boards/' + chosen + '/lists');
+          if (boardSel.value !== chosen) return; // picked another board while loading
+          // an empty board has no list to land in: offer to create one (the server does it)
+          listSel.replaceChildren(...(lists.length ? lists.map((l) => h('option', { value: l.id, textContent: l.title })) : [h('option', { value: '', textContent: 'New list \u201CMoved cards\u201D' })]));
+          listSel.disabled = moveBtn.disabled = false;
+        } catch (e) { fail(e); }
+      };
+      moveBtn.onclick = async () => {
+        moveBtn.disabled = true;
+        try { await pending; await api('/cards/' + cardId + '/board', { method: 'PATCH', body: listSel.value ? { list_id: Number(listSel.value) } : { board_id: Number(boardSel.value) } }); close(); }
+        catch (e) { moveBtn.disabled = false; fail(e); }
+      };
+      move = [h('h3', { textContent: 'Move to another board' }), h('div', { className: 'sharebox' }, boardSel, listSel, moveBtn)];
+    }
+  }
+
   // People who only have this card (not the board) can leave it.
   const leave = card.via === 'card' ? [h('h3', { textContent: 'Shared with you' }),
     h('p', { className: 'hint', textContent: 'This card was shared with you. You can only see this card, not the rest of the board.' }),
@@ -200,7 +230,8 @@ async function openCardDialog(cardId, opts = {}) {
     h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, ...(canEdit ? [clearDue] : [])),
     h('h3', { textContent: 'Description' }), desc,
     h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
-    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...comments, ...people, ...pub, ...leave, msg));
+    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...comments, ...people, ...move, ...pub, ...leave, msg));
+  if (opts.focusItem && canEdit) itemText.focus(); // after adding a task, stay in the box for the next one
 }
 
 // A change to this card arrived live: refresh the open dialog. If you are typing in it, only the comments update.

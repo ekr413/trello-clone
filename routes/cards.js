@@ -10,7 +10,7 @@ const whoAmI = (id) => { const u = db.prepare('SELECT name, email FROM users WHE
 router.use(requireAuth);
 
 const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
-const { access, cardAccess, roleForCard, boardRoleForCard, blocked } = require('../access');
+const { access, cardAccess, roleForCard, boardRoleForCard, roleForBoard, blocked } = require('../access');
 const own = `id = ? AND ${cardAccess('id')}`;                       // reachable through the board or a direct card share
 const ownByBoard = `id = ? AND list_id IN (SELECT l.id FROM lists l WHERE ${access('l.board_id')})`; // board members only
 const PRIORITIES = ['low', 'medium', 'high'];
@@ -139,6 +139,46 @@ router.patch('/:id/move', (req, res) => {
     if (card.list_id !== listId) ids(card.list_id).forEach((id, i) => setPos.run(card.list_id, i, id));
   })();
   res.status(204).end();
+});
+
+// Move a card to a list on another board. Only the owner of the card's current board may take it off that board;
+// the destination must be a board they own or can edit.
+router.patch('/:id/board', (req, res) => {
+  const from = boardRoleForCard(req.params.id, req.user.id);
+  if (!from) return res.status(404).json({ error: 'Not found' });
+  if (from !== 'owner') return res.status(403).json({ error: 'Only the board owner can move a card to another board.' });
+  let list;
+  if (req.body.list_id === undefined && req.body.board_id !== undefined) {
+    // Moving onto a board by itself: land in its first list, creating one if the board is empty.
+    const boardId = Number(req.body.board_id);
+    if (blocked(res, roleForBoard(boardId, req.user.id))) return;
+    list = db.prepare('SELECT id, board_id FROM lists WHERE board_id = ? ORDER BY position, id LIMIT 1').get(boardId);
+    if (!list) {
+      const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM lists WHERE board_id = ?').get(boardId).p;
+      list = { id: db.prepare('INSERT INTO lists (board_id, title, position) VALUES (?, ?, ?)').run(boardId, 'Moved cards', pos).lastInsertRowid, board_id: boardId };
+    }
+  } else {
+    list = db.prepare('SELECT id, board_id FROM lists WHERE id = ?').get(Number(req.body.list_id));
+    if (blocked(res, list && roleForBoard(list.board_id, req.user.id))) return;
+  }
+  const card = db.prepare('SELECT c.id, c.list_id, l.board_id FROM cards c JOIN lists l ON l.id = c.list_id WHERE c.id = ?').get(req.params.id);
+  if (list.board_id === card.board_id) return res.status(400).json({ error: 'Pick a list on a different board.' });
+
+  db.transaction(() => {
+    const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM cards WHERE list_id = ?').get(list.id).p;
+    db.prepare('UPDATE cards SET list_id = ?, position = ? WHERE id = ?').run(list.id, pos, card.id);
+    // Invitations and notifications about this card follow it to the new board.
+    for (const table of ['invitations', 'email_invites', 'notifications'])
+      db.prepare(`UPDATE ${table} SET board_id = ? WHERE card_id = ?`).run(list.board_id, card.id);
+    db.prepare('UPDATE notifications SET link = replace(link, ?, ?) WHERE card_id = ?')
+      .run('/board.html?id=' + card.board_id + '&', '/board.html?id=' + list.board_id + '&', card.id);
+    // Unassign anyone who cannot open the card any more.
+    for (const a of db.prepare('SELECT user_id FROM card_assignees WHERE card_id = ?').all(card.id))
+      if (!roleForCard(card.id, a.user_id)) db.prepare('DELETE FROM card_assignees WHERE card_id = ? AND user_id = ?').run(card.id, a.user_id);
+  })();
+  // The live middleware tells the old board; tell the new one too.
+  live.toBoard(list.board_id, { type: 'changed', board: list.board_id, card: card.id, origin: req.get('x-client-id') || null });
+  res.json({ id: card.id, list_id: list.id, board_id: list.board_id });
 });
 
 router.delete('/:id', (req, res) => {
