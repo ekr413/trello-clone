@@ -17,3 +17,11 @@ main { padding: 24px; max-width: 900px; margin: 0 auto; }
 .board button { padding: 6px 10px; font-size: .85rem; }
 .new { display: flex; gap: 8px; } .new input { margin: 0; }
 p.hint { text-align: center; }
+.lists { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 24px; }
+.list { background: #ebecf0; border-radius: 6px; padding: 10px; width: 270px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.list strong { word-break: break-word; }
+.list div { display: flex; gap: 6px; }
+.list button { padding: 5px 9px; font-size: .8rem; }
+.addlist { background: rgba(255,255,255,.3); border-radius: 6px; padding: 10px; width: 270px; flex: none; display: flex; gap: 6px; }
+.addlist input { margin: 0; }
+header a { color: #fff; }

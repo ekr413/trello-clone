@@ -10,6 +10,28 @@ router.get('/', (req, res) => {
   res.json(db.prepare('SELECT id, title, created_at FROM boards WHERE user_id = ? ORDER BY id').all(req.user.id));
 });
 
+const owns = (req) => db.prepare('SELECT 1 FROM boards WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+
+router.get('/:id', (req, res) => {
+  const b = db.prepare('SELECT id, title FROM boards WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!b) return res.status(404).json({ error: 'Not found' });
+  res.json(b);
+});
+
+router.get('/:id/lists', (req, res) => {
+  if (!owns(req)) return res.status(404).json({ error: 'Not found' });
+  res.json(db.prepare('SELECT id, title, position FROM lists WHERE board_id = ? ORDER BY position, id').all(req.params.id));
+});
+
+router.post('/:id/lists', (req, res) => {
+  const t = title(req.body.title);
+  if (!t) return res.status(400).json({ error: 'Title is required (max 100 characters).' });
+  if (!owns(req)) return res.status(404).json({ error: 'Not found' });
+  const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM lists WHERE board_id = ?').get(req.params.id).p;
+  const id = db.prepare('INSERT INTO lists (board_id, title, position) VALUES (?, ?, ?)').run(req.params.id, t, pos).lastInsertRowid;
+  res.status(201).json({ id, title: t, position: pos });
+});
+
 router.post('/', (req, res) => {
   const t = title(req.body.title);
   if (!t) return res.status(400).json({ error: 'Title is required (max 100 characters).' });

@@ -1,6 +1,6 @@
 # Trello Clone
 
-Basic Trello-style app. Step 1: email/password signup and login, with multiple private boards per user.
+Basic Trello-style app. Email/password signup and login, multiple private boards per user, and add/rename/delete lists on each board.
 
 ## Run
 ```

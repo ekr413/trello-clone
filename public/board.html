@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div><a href="boards.html">&larr; Boards</a> &nbsp; <strong id="name"></strong></div><button class="secondary" id="logout">Log out</button></header>
+<p class="error" id="error" style="padding:0 24px"></p>
+<div class="lists" id="lists"></div>
+<script src="app.js"></script>
+<script>
+if (!localStorage.getItem('token')) location.href = '/login.html';
+const id = new URLSearchParams(location.search).get('id');
+const host = document.getElementById('lists'), err = document.getElementById('error');
+const show = (e) => (err.textContent = e.message);
+
+async function load() {
+  const lists = await api('/boards/' + id + '/lists');
+  host.replaceChildren();
+  for (const l of lists) {
+    const el = document.createElement('div'); el.className = 'list';
+    const name = document.createElement('strong'); name.textContent = l.title;
+    const actions = document.createElement('div');
+    const rename = document.createElement('button'); rename.className = 'secondary'; rename.textContent = 'Rename';
+    rename.onclick = async () => {
+      const t = prompt('New list title', l.title);
+      if (t && t.trim()) { try { await api('/lists/' + l.id, { method: 'PATCH', body: { title: t } }); load(); } catch (e) { show(e); } }
+    };
+    const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Delete';
+    del.onclick = async () => {
+      if (confirm('Delete list "' + l.title + '"?')) { try { await api('/lists/' + l.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
+    };
+    actions.append(rename, del); el.append(name, actions); host.append(el);
+  }
+  const form = document.createElement('form'); form.className = 'addlist';
+  const input = document.createElement('input'); input.placeholder = 'Add a list'; input.maxLength = 100; input.required = true;
+  const btn = document.createElement('button'); btn.textContent = 'Add';
+  form.append(input, btn);
+  form.onsubmit = async (e) => {
+    e.preventDefault(); err.textContent = '';
+    try { await api('/boards/' + id + '/lists', { method: 'POST', body: { title: input.value } }); load(); } catch (ex) { show(ex); }
+  };
+  host.append(form);
+}
+document.getElementById('logout').onclick = () => { localStorage.removeItem('token'); location.href = '/login.html'; };
+api('/boards/' + id).then((b) => { document.getElementById('name').textContent = b.title; document.title = b.title; return load(); })
+  .catch((e) => { show(e); });
+</script>
+</body></html>
