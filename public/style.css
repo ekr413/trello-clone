@@ -310,3 +310,18 @@ input.inline-edit{font:inherit;font-weight:inherit;padding:2px 6px;margin:-3px -
 .ctools{display:flex;gap:12px;margin-top:2px}
 .linkbtn{background:none;border:0;padding:0;color:var(--muted);font-size:.78rem;cursor:pointer;text-decoration:underline;width:auto}
 .cedit textarea{width:100%}
+.sentnote .warn{color:#b45309;font-weight:600}
+
+.progress{background:var(--surface);border-radius:var(--radius);padding:16px 18px;margin-bottom:24px;box-shadow:var(--shadow)}
+.progress[hidden]{display:none}
+.progress h2{margin:0 0 8px;font-size:1rem}
+.progress h3{margin:14px 0 4px;font-size:.8rem;color:var(--muted)}
+.meter{display:grid;grid-template-columns:minmax(90px,160px) 1fr 100px;align-items:center;gap:12px;padding:4px 0}
+.meter .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meter .track{height:12px;background:var(--track);border-radius:4px;overflow:hidden}
+.meter .track div{height:100%;background:var(--ok);border-radius:0 4px 4px 0}
+.meter .value{font-size:.82rem;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.cardbox .cardcheck{width:16px;height:16px;margin:0 8px 0 0;padding:0;vertical-align:-3px;accent-color:var(--ok)}
+.cardbox.isdone>span{text-decoration:line-through;color:var(--muted)}
+.dialog .donerow{display:flex;align-items:center;gap:8px}
+.dialog .donerow input{width:16px;height:16px;padding:0;accent-color:var(--ok)}

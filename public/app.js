@@ -113,19 +113,11 @@ async function openMembers(boardId, onClose, justInvited) {
 
   const email = h('input', { type: 'email', placeholder: 'Email address', required: true, maxLength: 200 });
   const roleSel = h('select', { title: 'Role' }, h('option', { value: 'editor', textContent: 'Editor (can edit)' }), h('option', { value: 'viewer', textContent: 'Viewer (read only)' }));
-  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(async () => { const sent = email.value.trim().toLowerCase(); await api('/boards/' + boardId + '/invites', { method: 'POST', body: { email: sent, role: roleSel.value } }); return { invited: sent }; }); } },
+  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(async () => { const sent = email.value.trim().toLowerCase(); const r = await api('/boards/' + boardId + '/invites', { method: 'POST', body: { email: sent, role: roleSel.value } }); return { invited: { email: sent, mail: r.mail } }; }); } },
     email, roleSel, h('button', { textContent: 'Invite' }));
 
   // After inviting: they may not have an account (we can't send email), so offer a signup link to pass on.
-  let sentNote = [];
-  if (justInvited) {
-    const url = location.origin + '/signup.html?email=' + encodeURIComponent(justInvited);
-    const box = h('input', { readOnly: true, value: url, onfocus: (e) => e.target.select() });
-    const copy = h('button', { type: 'button', className: 'secondary', textContent: 'Copy', onclick: async () => { try { await navigator.clipboard.writeText(url); copy.textContent = '\u2713 Copied'; } catch { box.select(); } } });
-    sentNote = [h('div', { className: 'sentnote' }, h('p', { className: 'ok', textContent: '\u2713 Invitation saved for ' + justInvited + '.' }),
-      h('p', { className: 'hint', textContent: 'The app does not send email. If they do not have an account yet, send them this signup link; the invitation will be waiting.' }),
-      h('div', { className: 'sharebox' }, box, copy))];
-  }
+  const sentNote = justInvited ? [inviteNote(justInvited, 'Board')] : [];
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, h('h2', { className: 'dlg-title', textContent: 'Board members' }), h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
     ...sentNote,
@@ -172,3 +164,19 @@ function personName(u) { return u.name || String(u.email).split('@')[0]; }
 function initials(u) { const p = personName(u).trim().split(/\s+/); return ((p[0][0] || '?') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
 // SQLite stores UTC as "YYYY-MM-DD HH:MM:SS".
 function fmtWhen(s) { return new Date(s.replace(' ', 'T') + 'Z').toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+
+// The note shown after inviting someone: what happened with the email, plus a signup link to pass on if they have no account.
+function inviteNote(invited, what) {
+  const url = location.origin + '/signup.html?email=' + encodeURIComponent(invited.email);
+  const msgs = {
+    sent: ['\u2713 ' + what + ' shared with ' + invited.email + ' and an email was sent to them.', 'They accept or decline the invitation after logging in. No account yet? They can sign up with this address and it will be waiting.'],
+    not_configured: ['\u2713 ' + what + ' shared with ' + invited.email + '.', 'Email sending is not set up on this server (see the README), so nobody was emailed. Tell them yourself, or send this link.'],
+    failed: ['\u2713 ' + what + ' shared with ' + invited.email + ', but the email could not be sent.', 'Check the server log. Meanwhile, tell them yourself or send this link.'],
+    rate_limited: ['\u2713 ' + what + ' shared with ' + invited.email + ', but no email was sent: you reached the limit of 20 invitation emails per hour.', 'Tell them yourself or send this link.'],
+  };
+  const [head, tip] = msgs[invited.mail] || msgs.not_configured;
+  const box = h('input', { readOnly: true, value: url, onfocus: (e) => e.target.select() });
+  const copy = h('button', { type: 'button', className: 'secondary', textContent: 'Copy' });
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(url); copy.textContent = '\u2713 Copied'; } catch { box.select(); } };
+  return h('div', { className: 'sentnote' }, h('p', { className: invited.mail === 'sent' ? 'ok' : 'warn', textContent: head }), h('p', { className: 'hint', textContent: tip }), h('div', { className: 'sharebox' }, box, copy));
+}

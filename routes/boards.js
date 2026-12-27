@@ -2,7 +2,9 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { access, ROLES, roleForBoard, blocked } = require('../access');
+const { sendInvite } = require('../mailer');
 const router = express.Router();
+const whoAmI = (id) => { const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(id); return u.name || u.email; };
 router.use(requireAuth);
 
 const title = (t) => (typeof t === 'string' && t.trim() && t.trim().length <= 100 ? t.trim() : null);
@@ -17,6 +19,16 @@ router.get('/', (req, res) => {
      FROM boards b JOIN users u ON u.id = b.user_id WHERE ${access('b.id')} ORDER BY b.id`)
     .all(req.user.id, req.user.id, req.user.id, req.user.id, req.user.id, req.user.id);
   res.json(rows.map((r) => ({ ...r, owned: !!r.owned })));
+});
+
+// Progress on every board I can open: cards marked done and checklist tasks ticked.
+router.get('/stats', (req, res) => {
+  res.json(db.prepare(
+    `SELECT b.id, b.title, COUNT(c.id) AS cards_total, COALESCE(SUM(c.done), 0) AS cards_done,
+       COALESCE(SUM((SELECT COUNT(*) FROM checklist_items i WHERE i.card_id = c.id)), 0) AS items_total,
+       COALESCE(SUM((SELECT COUNT(*) FROM checklist_items i WHERE i.card_id = c.id AND i.done = 1)), 0) AS items_done
+     FROM boards b LEFT JOIN lists l ON l.board_id = b.id LEFT JOIN cards c ON c.list_id = l.id
+     WHERE ${access('b.id')} GROUP BY b.id ORDER BY b.id`).all(req.user.id, req.user.id));
 });
 
 // Owner or member: may view and edit lists and cards.
@@ -50,7 +62,7 @@ router.get('/:id/members', (req, res) => {
 });
 
 // Invite a registered user, by email, to share this board. They answer from the app (Accept / Decline).
-router.post('/:id/invites', (req, res) => {
+router.post('/:id/invites', async (req, res) => {
   if (!isOwner(req)) return res.status(404).json({ error: 'Not found' });
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!email) return res.status(400).json({ error: 'Enter an email address.' });
@@ -64,7 +76,8 @@ router.post('/:id/invites', (req, res) => {
     if (db.prepare('SELECT COUNT(*) AS n FROM email_invites WHERE board_id = ? AND card_id IS NULL').get(req.params.id).n >= 50)
       return res.status(400).json({ error: 'Too many pending invitations on this board (50). Cancel some first.' });
     const eid = db.prepare('INSERT INTO email_invites (board_id, inviter_id, email, role) VALUES (?, ?, ?, ?)').run(req.params.id, req.user.id, email, role).lastInsertRowid;
-    return res.status(201).json({ id: 'e' + eid, email, role });
+    const mail = await sendInvite({ userId: req.user.id, to: email, inviter: whoAmI(req.user.id), what: 'board', title: db.prepare('SELECT title FROM boards WHERE id = ?').get(req.params.id).title, role, hasAccount: false });
+    return res.status(201).json({ id: 'e' + eid, email, role, mail });
   }
   if (user.id === req.user.id) return res.status(400).json({ error: "You can't invite yourself." });
   if (db.prepare('SELECT 1 FROM board_members WHERE board_id = ? AND user_id = ?').get(req.params.id, user.id))
@@ -73,7 +86,8 @@ router.post('/:id/invites', (req, res) => {
     return res.status(409).json({ error: 'That person already has a pending invitation.' });
   const id = db.prepare('INSERT INTO invitations (board_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?)')
     .run(req.params.id, req.user.id, user.id, role).lastInsertRowid;
-  res.status(201).json({ id, email: user.email, role });
+  const mail = await sendInvite({ userId: req.user.id, to: user.email, inviter: whoAmI(req.user.id), what: 'board', title: db.prepare('SELECT title FROM boards WHERE id = ?').get(req.params.id).title, role, hasAccount: true });
+  res.status(201).json({ id, email: user.email, role, mail });
 });
 
 // The owner can change a member's role (editor <-> viewer).
@@ -115,7 +129,7 @@ router.get('/:id/lists', (req, res) => {
 router.get('/:id/cards', (req, res) => {
   if (!owns(req)) return res.status(404).json({ error: 'Not found' });
   const cards = db.prepare(
-    `SELECT c.id, c.list_id, c.title, c.description, c.due_date, c.priority, c.position,
+    `SELECT c.id, c.list_id, c.title, c.description, c.due_date, c.priority, c.position, c.done,
        (SELECT COUNT(*) FROM checklist_items i WHERE i.card_id = c.id) AS items_total,
        (SELECT COUNT(*) FROM checklist_items i WHERE i.card_id = c.id AND i.done = 1) AS items_done
      FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = ? ORDER BY c.position, c.id`).all(req.params.id);

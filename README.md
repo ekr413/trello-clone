@@ -22,3 +22,19 @@ npm start
 ```
 
 Open http://localhost:3000. Data is stored in `app.db` (created on first start; it is not committed).
+
+## Email invitations (optional)
+
+By default the app sends no email: an invitation is saved and appears in the app when the person logs in (or signs up with that address). To also email invitations, add these to your `.env` and restart:
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=you@gmail.com
+SMTP_PASS=your-app-password      # Gmail: turn on 2-step verification, then create an "App password"
+MAIL_FROM=My To-do list <you@gmail.com>
+APP_URL=https://todo.example.com
+```
+
+`APP_URL` is the address the links in the email point to. **It has to be reachable by the people you invite**: `http://localhost:3000` only works on your own computer, so to invite other people the app must be hosted somewhere they can open. Each person can send at most 20 invitation emails an hour. If sending fails, the invitation is still saved and the dialog says so.

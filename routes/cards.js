@@ -1,7 +1,9 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { sendInvite } = require('../mailer');
 const router = express.Router();
+const whoAmI = (id) => { const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(id); return u.name || u.email; };
 router.use(requireAuth);
 
 const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
@@ -9,7 +11,7 @@ const { access, cardAccess, roleForCard, boardRoleForCard, blocked } = require('
 const own = `id = ? AND ${cardAccess('id')}`;                       // reachable through the board or a direct card share
 const ownByBoard = `id = ? AND list_id IN (SELECT l.id FROM lists l WHERE ${access('l.board_id')})`; // board members only
 const PRIORITIES = ['low', 'medium', 'high'];
-const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, priority, position FROM cards WHERE ${own}`)
+const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, priority, position, done FROM cards WHERE ${own}`)
   .get(req.params.id, req.user.id, req.user.id, req.user.id);
 
 function validDate(s) {
@@ -29,6 +31,7 @@ router.get('/shared-with-me', (req, res) => {
 router.get('/:id', (req, res) => {
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
+  card.done = !!card.done;
   card.labels = db.prepare('SELECT id, name, color FROM card_labels WHERE card_id = ? ORDER BY id').all(card.id);
   card.items = db.prepare('SELECT id, text, done FROM checklist_items WHERE card_id = ? ORDER BY position, id')
     .all(card.id).map((i) => ({ ...i, done: !!i.done }));
@@ -65,7 +68,9 @@ router.patch('/:id', (req, res) => {
   if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
-  let { title, description, due_date, priority } = req.body;
+  let { title, description, due_date, priority, done } = req.body;
+  if (done === undefined) done = !!card.done;
+  else if (typeof done !== 'boolean') return res.status(400).json({ error: 'Done must be true or false.' });
   if (title === undefined) title = card.title;
   if (description === undefined) description = card.description;
   if (due_date === undefined) due_date = card.due_date;
@@ -80,8 +85,8 @@ router.patch('/:id', (req, res) => {
   else if (typeof due_date !== 'string' || !validDate(due_date))
     return res.status(400).json({ error: 'Due date must be a valid date (YYYY-MM-DD).' });
   description = description.trim();
-  db.prepare('UPDATE cards SET title = ?, description = ?, due_date = ?, priority = ? WHERE id = ?').run(title, description, due_date, priority, card.id);
-  res.json({ id: card.id, title, description, due_date, priority });
+  db.prepare('UPDATE cards SET title = ?, description = ?, due_date = ?, priority = ?, done = ? WHERE id = ?').run(title, description, due_date, priority, done ? 1 : 0, card.id);
+  res.json({ id: card.id, title, description, due_date, priority, done });
 });
 
 router.post('/:id/labels', (req, res) => {
@@ -218,7 +223,7 @@ router.get('/:id/members', (req, res) => {
   res.json({ members, invites });
 });
 
-router.post('/:id/invites', (req, res) => {
+router.post('/:id/invites', async (req, res) => {
   if (!canManage(req)) return res.status(404).json({ error: 'Not found' });
   const email = String(req.body.email || '').trim().toLowerCase();
   const role = req.body.role === undefined ? 'editor' : req.body.role;
@@ -232,12 +237,14 @@ router.post('/:id/invites', (req, res) => {
     if (db.prepare('SELECT 1 FROM card_members WHERE card_id = ? AND user_id = ?').get(card.id, user.id)) return res.status(409).json({ error: 'That person already has this card.' });
     if (db.prepare("SELECT 1 FROM invitations WHERE card_id = ? AND invitee_id = ? AND status = 'pending'").get(card.id, user.id)) return res.status(409).json({ error: 'That person already has a pending invitation.' });
     const id = db.prepare('INSERT INTO invitations (board_id, card_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?, ?)').run(card.board_id, card.id, req.user.id, user.id, role).lastInsertRowid;
-    return res.status(201).json({ id: 'i' + id, email, role });
+    const mail = await sendInvite({ userId: req.user.id, to: email, inviter: whoAmI(req.user.id), what: 'card', title: db.prepare('SELECT title FROM cards WHERE id = ?').get(card.id).title, role, hasAccount: true });
+    return res.status(201).json({ id: 'i' + id, email, role, mail });
   }
   if (db.prepare('SELECT 1 FROM email_invites WHERE card_id = ? AND email = ?').get(card.id, email)) return res.status(409).json({ error: 'That person already has a pending invitation.' });
   if (db.prepare('SELECT COUNT(*) AS n FROM email_invites WHERE card_id = ?').get(card.id).n >= 50) return res.status(400).json({ error: 'Too many pending invitations on this card (50).' });
   const id = db.prepare('INSERT INTO email_invites (board_id, card_id, inviter_id, email, role) VALUES (?, ?, ?, ?, ?)').run(card.board_id, card.id, req.user.id, email, role).lastInsertRowid;
-  res.status(201).json({ id: 'e' + id, email, role });
+  const mail = await sendInvite({ userId: req.user.id, to: email, inviter: whoAmI(req.user.id), what: 'card', title: db.prepare('SELECT title FROM cards WHERE id = ?').get(card.id).title, role, hasAccount: false });
+  res.status(201).json({ id: 'e' + id, email, role, mail });
 });
 
 router.delete('/:id/invites/:key', (req, res) => {

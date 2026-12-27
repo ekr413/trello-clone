@@ -132,4 +132,7 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'name')
 if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'priority')) {
   db.exec('ALTER TABLE cards ADD COLUMN priority TEXT');
 }
+if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'done')) {
+  db.exec('ALTER TABLE cards ADD COLUMN done INTEGER NOT NULL DEFAULT 0');
+}
 module.exports = db;

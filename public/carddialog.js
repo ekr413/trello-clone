@@ -3,7 +3,7 @@
 //   opts.boardId  - set on the board page: the address bar then follows the open card
 //   opts.onClose  - called after the dialog closes (refresh the page behind it)
 //   opts.onError  - called with an Error when the card cannot be opened
-//   opts.invited  - (internal) email just invited, to show a signup link after re-render
+//   opts.invited  - (internal) {email, mail} just invited, to show what happened with the email
 const CARD_COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
 
 async function openCardDialog(cardId, opts = {}) {
@@ -39,6 +39,9 @@ async function openCardDialog(cardId, opts = {}) {
   copyBtn.dataset.label = copyBtn.textContent; copyBtn.onclick = () => copyText(copyBtn, link, 'Link copied');
   const title = h('input', { className: 'big', value: card.title, maxLength: 200, disabled: !canEdit });
   title.onchange = () => { if (title.value.trim()) save({ title: title.value }); else title.value = card.title; };
+
+  const doneBox = h('input', { type: 'checkbox', checked: card.done, disabled: !canEdit, onchange: () => save({ done: doneBox.checked }) });
+  const doneRow = h('label', { className: 'donerow' }, doneBox, 'Done');
 
   const labelName = h('input', { placeholder: 'New label', maxLength: 30, required: true });
   const labelColor = h('select', {}, ...CARD_COLORS.map((c) => h('option', { value: c, textContent: c })));
@@ -141,17 +144,9 @@ async function openCardDialog(cardId, opts = {}) {
     const roleSel = h('select', { title: 'Role' }, h('option', { value: 'editor', textContent: 'Editor (can edit)' }), h('option', { value: 'viewer', textContent: 'Viewer (read only)' }));
     const form = h('form', { className: 'row', onsubmit: (e) => {
       e.preventDefault();
-      act(async () => { const sent = email.value.trim().toLowerCase(); await api('/cards/' + cardId + '/invites', { method: 'POST', body: { email: sent, role: roleSel.value } }); return { invited: sent }; });
+      act(async () => { const sent = email.value.trim().toLowerCase(); const r = await api('/cards/' + cardId + '/invites', { method: 'POST', body: { email: sent, role: roleSel.value } }); return { invited: { email: sent, mail: r.mail } }; });
     } }, email, roleSel, h('button', { textContent: 'Share' }));
-    let note = [];
-    if (opts.invited) {
-      const url = location.origin + '/signup.html?email=' + encodeURIComponent(opts.invited);
-      const box = h('input', { readOnly: true, value: url, onfocus: (e) => e.target.select() });
-      const cp = h('button', { type: 'button', className: 'secondary', textContent: 'Copy' }); cp.dataset.label = 'Copy'; cp.onclick = () => copyText(cp, url, 'Copied');
-      note = [h('div', { className: 'sentnote' }, h('p', { className: 'ok', textContent: '\u2713 Card shared with ' + opts.invited + '.' }),
-        h('p', { className: 'hint', textContent: 'The app does not send email. Tell them to open the app and accept the invitation, or, if they have no account yet, send this signup link.' }),
-        h('div', { className: 'sharebox' }, box, cp))];
-    }
+    const note = opts.invited ? [inviteNote(opts.invited, 'Card')] : [];
     people = [h('h3', { textContent: 'Share with people' }),
       h('p', { className: 'hint', textContent: 'They get this whole card (checklist, labels, description) but nothing else on the board. They accept the invitation first.' }),
       ...note, ...rows, form];
@@ -185,6 +180,7 @@ async function openCardDialog(cardId, opts = {}) {
 
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, title, copyBtn, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
+    doneRow,
     ...(canEdit ? [] : [h('p', { className: 'hint', textContent: card.via === 'card' ? 'You have view-only access to this card.' : 'You have view-only access to this board.' })]),
     ...assign,
     h('h3', { textContent: 'Labels' }), labels, ...(canEdit ? [labelForm] : []),

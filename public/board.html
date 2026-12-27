@@ -77,7 +77,13 @@ async function load() {
           load();
         }));
       }
-      ce.append(ctitle);
+      const check = h('input', { type: 'checkbox', className: 'cardcheck', checked: !!c.done, disabled: !canEdit, title: 'Mark as done' });
+      check.onchange = async () => {
+        try { await api('/cards/' + c.id, { method: 'PATCH', body: { done: check.checked } }); } catch (e) { show(e); }
+        load();
+      };
+      if (c.done) ce.classList.add('isdone');
+      ce.append(check, ctitle);
       const badges = [];
       if (c.priority) { ce.classList.add('p-' + c.priority); badges.push(h('span', { className: 'badge prio-' + c.priority, textContent: '\u2691 ' + c.priority[0].toUpperCase() + c.priority.slice(1) })); }
       if (c.due_date) badges.push(h('span', { className: 'badge' + (c.due_date < today() ? ' overdue' : ''), textContent: '\u{1F4C5} ' + fmtDate(c.due_date) }));

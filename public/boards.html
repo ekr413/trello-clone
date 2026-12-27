@@ -6,6 +6,7 @@
 <main>
 <section class="invites" id="invites" hidden></section>
 <section class="sharedcards" id="sharedcards" hidden></section>
+<section class="progress" id="progress" hidden></section>
 <div class="boards" id="boards"></div>
 <form class="new" id="new"><input id="title" placeholder="New board title" maxlength="100" required><button type="submit">Create board</button></form>
 <p class="error" id="error"></p>
@@ -41,6 +42,27 @@ async function loadSharedCards() {
   box.append(h('h2', { textContent: 'Shared with me' }),
     ...cards.map((c) => h('a', { className: 'sharedcard', href: '/card.html?id=' + c.id },
       h('strong', { textContent: c.title }), h('small', { textContent: 'From ' + c.owner_email + ' \u00B7 ' + (c.role === 'viewer' ? 'view only' : 'you can edit') }))));
+}
+// Progress graph: share of boards, cards and checklist tasks that are done, then cards done per board.
+async function loadProgress() {
+  const box = document.getElementById('progress');
+  const boards = await api('/boards/stats');
+  box.hidden = !boards.length; box.replaceChildren();
+  if (!boards.length) return;
+  const sum = (key) => boards.reduce((n, b) => n + b[key], 0);
+  const meter = (label, done, total, unit) => {
+    const pct = total ? Math.floor(done / total * 100) : 0; // floor: 100% only when everything is done
+    const fill = h('div'); fill.style.width = pct + '%';
+    return h('div', { className: 'meter', title: label + ': ' + done + ' of ' + total + ' ' + unit + ' done' },
+      h('span', { className: 'name', textContent: label }), h('div', { className: 'track' }, fill),
+      h('span', { className: 'value', textContent: total ? pct + '% (' + done + '/' + total + ')' : 'none yet' }));
+  };
+  box.append(h('h2', { textContent: 'Progress' }),
+    meter('Boards', boards.filter((b) => b.cards_total && b.cards_done === b.cards_total).length, boards.length, 'boards'),
+    meter('Cards', sum('cards_done'), sum('cards_total'), 'cards'),
+    meter('Checklist tasks', sum('items_done'), sum('items_total'), 'tasks'),
+    h('h3', { textContent: 'Cards done on each board' }),
+    ...boards.map((b) => meter(b.title, b.cards_done, b.cards_total, 'cards')));
 }
 async function loadBoards() {
   const boards = await api('/boards');
@@ -86,7 +108,7 @@ async function loadBoards() {
 }
 
 let me = null;
-function load() { err.textContent = ''; return Promise.all([loadInvites(), loadBoards(), loadSharedCards()]).catch(show); }
+function load() { err.textContent = ''; return Promise.all([loadInvites(), loadBoards(), loadSharedCards(), loadProgress()]).catch(show); }
 
 document.getElementById('new').addEventListener('submit', async (e) => {
   e.preventDefault(); err.textContent = '';
