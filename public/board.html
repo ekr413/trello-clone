@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Board</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"></head>
 <body>
-<header><div><a href="boards.html">&larr; Boards</a> &nbsp; <strong id="name"></strong> &nbsp; <button class="secondary" id="members">Members</button> <a id="inv" href="boards.html" hidden></a></div><button class="secondary" id="logout">Log out</button></header>
+<header><div><a href="boards.html">&larr; Boards</a> &nbsp; <strong id="name"></strong> &nbsp; <button class="secondary" id="members">Members</button> <a id="inv" href="boards.html" hidden></a></div><div><span id="who"></span><button class="secondary" id="logout">Log out</button></div></header>
 <p class="error" id="error" style="padding:0 24px"></p>
 <div class="lists" id="lists"></div>
 <div class="overlay" id="modal" hidden></div>
@@ -193,6 +193,7 @@ async function load() {
 }
 document.getElementById('logout').onclick = () => { localStorage.removeItem('token'); location.href = '/login.html'; };
 document.getElementById('members').onclick = openMembers;
+showGreeting().catch(() => {});
 // Let people who land straight on a board know they have invitations waiting.
 api('/invitations').then((list) => {
   if (!list.length) return;

@@ -8,15 +8,19 @@ const valid = (e, p) =>
   typeof e === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) &&
   typeof p === 'string' && p.length >= 8;
 
+const cleanName = (n) => (typeof n === 'string' && n.trim() && n.trim().length <= 50 ? n.trim().replace(/\s+/g, ' ') : null);
+
 router.post('/signup', (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const { password } = req.body;
+  const name = cleanName(req.body.name);
+  if (!name) return res.status(400).json({ error: 'Enter your name (up to 50 characters).' });
   if (!valid(email, password))
     return res.status(400).json({ error: 'Enter a valid email and a password of at least 8 characters.' });
   if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email))
     return res.status(409).json({ error: 'Email already registered.' });
   const hash = bcrypt.hashSync(password, 10);
-  const id = db.prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)').run(email, hash).lastInsertRowid;
+  const id = db.prepare('INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)').run(email, name, hash).lastInsertRowid;
   res.status(201).json({ token: sign({ id, email }) });
 });
 
@@ -28,6 +32,18 @@ router.post('/login', (req, res) => {
   res.json({ token: sign(user) });
 });
 
-router.get('/me', requireAuth, (req, res) => res.json({ id: req.user.id, email: req.user.email }));
+// Read from the database (not the token) so a changed name shows up straight away.
+router.get('/me', requireAuth, (req, res) => {
+  const u = db.prepare('SELECT id, email, name FROM users WHERE id = ?').get(req.user.id);
+  if (!u) return res.status(401).json({ error: 'Unauthorized' });
+  res.json(u);
+});
+
+router.patch('/me', requireAuth, (req, res) => {
+  const name = cleanName(req.body.name);
+  if (!name) return res.status(400).json({ error: 'Enter your name (up to 50 characters).' });
+  db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, req.user.id);
+  res.json({ id: req.user.id, name });
+});
 
 module.exports = router;

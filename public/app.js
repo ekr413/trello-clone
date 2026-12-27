@@ -21,7 +21,10 @@ function authForm(path) {
     e.preventDefault();
     err.textContent = '';
     try {
-      const { token } = await api(path, { method: 'POST', body: { email: form.email.value, password: form.password.value } });
+      const body = { email: form.email.value, password: form.password.value };
+      const nameField = form.elements.namedItem('name'); // only on the signup form
+      if (nameField) body.name = nameField.value;
+      const { token } = await api(path, { method: 'POST', body });
       localStorage.setItem('token', token);
       // Land straight on a board: the first existing one, or a new default board.
       const boards = await api('/boards');
@@ -29,6 +32,22 @@ function authForm(path) {
       location.href = '/board.html?id=' + board.id;
     } catch (ex) { err.textContent = ex.message; }
   });
+}
+
+// Fills #who with "Hello <name>". Click it to change your name (older accounts have none yet,
+// so they see the first part of their email until they set one). Returns the user.
+async function showGreeting() {
+  const el = document.getElementById('who');
+  const user = await api('/auth/me');
+  const render = () => { el.textContent = 'Hello ' + (user.name || user.email.split('@')[0]); };
+  render();
+  el.title = 'Click to change your name'; el.style.cursor = 'pointer';
+  el.onclick = async () => {
+    const n = prompt('Your name', user.name || '');
+    if (!n || !n.trim()) return;
+    try { user.name = (await api('/auth/me', { method: 'PATCH', body: { name: n } })).name; render(); } catch (e) { alert(e.message); }
+  };
+  return user;
 }
 
 // Tiny DOM helper: h('div', { className: 'x' }, child1, child2)
