@@ -13,7 +13,7 @@ router.get('/', (req, res) => {
     `SELECT b.id, b.title, b.created_at, b.user_id = ? AS owned, u.email AS owner_email,
        CASE WHEN b.user_id = ? THEN 'owner' ELSE (SELECT m2.role FROM board_members m2 WHERE m2.board_id = b.id AND m2.user_id = ?) END AS role,
        (SELECT COUNT(*) FROM board_members m WHERE m.board_id = b.id) AS member_count,
-       (SELECT COUNT(*) FROM invitations i WHERE i.board_id = b.id AND i.status = 'pending' AND b.user_id = ?) AS pending_count
+       ((SELECT COUNT(*) FROM invitations i WHERE i.board_id = b.id AND i.status = 'pending') + (SELECT COUNT(*) FROM email_invites e WHERE e.board_id = b.id)) * (b.user_id = ?) AS pending_count
      FROM boards b JOIN users u ON u.id = b.user_id WHERE ${access('b.id')} ORDER BY b.id`)
     .all(req.user.id, req.user.id, req.user.id, req.user.id, req.user.id, req.user.id);
   res.json(rows.map((r) => ({ ...r, owned: !!r.owned })));
@@ -39,9 +39,13 @@ router.get('/:id/members', (req, res) => {
   const owned = b.owner_id === req.user.id;
   const members = db.prepare(
     'SELECT u.id, u.email, m.role FROM board_members m JOIN users u ON u.id = m.user_id WHERE m.board_id = ? ORDER BY u.email').all(req.params.id);
-  const invites = owned ? db.prepare(
-    `SELECT i.id, u.email, i.role FROM invitations i JOIN users u ON u.id = i.invitee_id
-     WHERE i.board_id = ? AND i.status = 'pending' ORDER BY i.id`).all(req.params.id) : [];
+  // Pending invitations, whether or not the person has an account yet (the owner can't tell the difference).
+  const invites = owned ? [
+    ...db.prepare(
+      `SELECT 'i' || i.id AS key, u.email, i.role, i.id AS n FROM invitations i JOIN users u ON u.id = i.invitee_id
+       WHERE i.board_id = ? AND i.status = 'pending'`).all(req.params.id),
+    ...db.prepare("SELECT 'e' || id AS key, email, role, created_at AS n FROM email_invites WHERE board_id = ?").all(req.params.id),
+  ].sort((a, b) => (a.email < b.email ? -1 : 1)).map(({ key, email, role }) => ({ id: key, email, role })) : [];
   res.json({ owner: { id: b.owner_id, email: b.owner_email }, members, invites, you: req.user.id, owned, role: roleForBoard(req.params.id, req.user.id) });
 });
 
@@ -52,8 +56,16 @@ router.post('/:id/invites', (req, res) => {
   if (!email) return res.status(400).json({ error: 'Enter an email address.' });
   const role = req.body.role === undefined ? 'editor' : req.body.role;
   if (!ROLES.includes(role)) return res.status(400).json({ error: 'Role must be editor or viewer.' });
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter a valid email address.' });
   const user = db.prepare('SELECT id, email FROM users WHERE email = ?').get(email);
-  if (!user) return res.status(404).json({ error: 'No registered user has that email.' });
+  if (!user) { // no account yet: keep the invitation until they sign up with this address
+    if (db.prepare('SELECT 1 FROM email_invites WHERE board_id = ? AND email = ?').get(req.params.id, email))
+      return res.status(409).json({ error: 'That person already has a pending invitation.' });
+    if (db.prepare('SELECT COUNT(*) AS n FROM email_invites WHERE board_id = ?').get(req.params.id).n >= 50)
+      return res.status(400).json({ error: 'Too many pending invitations on this board (50). Cancel some first.' });
+    const eid = db.prepare('INSERT INTO email_invites (board_id, inviter_id, email, role) VALUES (?, ?, ?, ?)').run(req.params.id, req.user.id, email, role).lastInsertRowid;
+    return res.status(201).json({ id: 'e' + eid, email, role });
+  }
   if (user.id === req.user.id) return res.status(400).json({ error: "You can't invite yourself." });
   if (db.prepare('SELECT 1 FROM board_members WHERE board_id = ? AND user_id = ?').get(req.params.id, user.id))
     return res.status(409).json({ error: 'That person is already a member.' });
@@ -75,7 +87,10 @@ router.patch('/:id/members/:userId', (req, res) => {
 
 router.delete('/:id/invites/:inviteId', (req, res) => {
   if (!isOwner(req)) return res.status(404).json({ error: 'Not found' });
-  const r = db.prepare("DELETE FROM invitations WHERE id = ? AND board_id = ? AND status = 'pending'").run(req.params.inviteId, req.params.id);
+  const key = String(req.params.inviteId);
+  const r = key.startsWith('e')
+    ? db.prepare('DELETE FROM email_invites WHERE id = ? AND board_id = ?').run(key.slice(1), req.params.id)
+    : db.prepare("DELETE FROM invitations WHERE id = ? AND board_id = ? AND status = 'pending'").run(key.replace(/^i/, ''), req.params.id);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });

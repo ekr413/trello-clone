@@ -29,6 +29,8 @@ function authForm(path) {
   if (next) for (const a of document.querySelectorAll('a[href="login.html"], a[href="signup.html"]')) a.search = '?next=' + encodeURIComponent(next);
   const form = document.getElementById('form');
   const err = document.getElementById('error');
+  const pre = new URLSearchParams(location.search).get('email'); // from an invitation's signup link
+  if (pre && form.elements.namedItem('email')) form.elements.namedItem('email').value = pre.slice(0, 200);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.textContent = '';
@@ -39,6 +41,8 @@ function authForm(path) {
       const { token } = await api(path, { method: 'POST', body });
       localStorage.setItem('token', token);
       if (next) { location.href = next; return; }
+      // New to the app with invitations waiting (e.g. invited before signing up): show them first.
+      if (path.includes('signup') && (await api('/invitations')).length) { location.href = '/boards.html'; return; }
       // Land straight on a board: the first existing one, or a new default board.
       const boards = await api('/boards');
       const board = boards.find((b) => b.owned) || boards[0] || await api('/boards', { method: 'POST', body: { title: 'My first board' } });
@@ -68,7 +72,7 @@ function h(tag, props = {}, ...kids) { const e = document.createElement(tag); Ob
 
 // Members dialog for one board: who can see it, and (for the owner) inviting people by email.
 // Used from the board page and from the boards list. `onClose` runs after the dialog closes (to refresh the page).
-async function openMembers(boardId, onClose) {
+async function openMembers(boardId, onClose, justInvited) {
   let m;
   try { m = await api('/boards/' + boardId + '/members'); } catch (e) { return alert(e.message); }
   const previous = document.getElementById('members-overlay');
@@ -81,7 +85,7 @@ async function openMembers(boardId, onClose) {
   overlay.onclick = (e) => { if (e.target === overlay) close(); };
   const act = async (fn) => {
     msg.textContent = '';
-    try { await fn(); document.removeEventListener('keydown', onKey); openMembers(boardId, onClose); } catch (e) { msg.textContent = e.message; }
+    try { const out = await fn(); document.removeEventListener('keydown', onKey); openMembers(boardId, onClose, out && out.invited); } catch (e) { msg.textContent = e.message; }
   };
 
   const row = (email, tag, ...buttons) => h('div', { className: 'person' },
@@ -107,16 +111,27 @@ async function openMembers(boardId, onClose) {
     people.push(row(i.email, 'Invited as ' + (i.role === 'viewer' ? 'viewer' : 'editor'), h('button', { className: 'secondary', textContent: 'Cancel', onclick: () => act(() => api('/boards/' + boardId + '/invites/' + i.id, { method: 'DELETE' })) })));
   }
 
-  const email = h('input', { type: 'email', placeholder: 'Email of a registered user', required: true, maxLength: 200 });
+  const email = h('input', { type: 'email', placeholder: 'Email address', required: true, maxLength: 200 });
   const roleSel = h('select', { title: 'Role' }, h('option', { value: 'editor', textContent: 'Editor (can edit)' }), h('option', { value: 'viewer', textContent: 'Viewer (read only)' }));
-  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/boards/' + boardId + '/invites', { method: 'POST', body: { email: email.value, role: roleSel.value } })); } },
+  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(async () => { const sent = email.value.trim().toLowerCase(); await api('/boards/' + boardId + '/invites', { method: 'POST', body: { email: sent, role: roleSel.value } }); return { invited: sent }; }); } },
     email, roleSel, h('button', { textContent: 'Invite' }));
 
+  // After inviting: they may not have an account (we can't send email), so offer a signup link to pass on.
+  let sentNote = [];
+  if (justInvited) {
+    const url = location.origin + '/signup.html?email=' + encodeURIComponent(justInvited);
+    const box = h('input', { readOnly: true, value: url, onfocus: (e) => e.target.select() });
+    const copy = h('button', { type: 'button', className: 'secondary', textContent: 'Copy', onclick: async () => { try { await navigator.clipboard.writeText(url); copy.textContent = '\u2713 Copied'; } catch { box.select(); } } });
+    sentNote = [h('div', { className: 'sentnote' }, h('p', { className: 'ok', textContent: '\u2713 Invitation saved for ' + justInvited + '.' }),
+      h('p', { className: 'hint', textContent: 'The app does not send email. If they do not have an account yet, send them this signup link; the invitation will be waiting.' }),
+      h('div', { className: 'sharebox' }, box, copy))];
+  }
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, h('h2', { className: 'dlg-title', textContent: 'Board members' }), h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
+    ...sentNote,
     ...people,
     ...(m.owned ? [h('h3', { textContent: 'Invite someone' }), invite,
-      h('p', { className: 'hint', textContent: 'They will see your invitation in the app and can accept or decline it.' })] : []),
+      h('p', { className: 'hint', textContent: 'They will see your invitation in the app and can accept or decline it. No account yet? The invitation waits for them and appears when they sign up with this email.' })] : []),
     msg));
   document.body.appendChild(overlay);
   if (m.owned) email.focus();

@@ -283,3 +283,7 @@ input.inline-edit{font:inherit;font-weight:inherit;padding:2px 6px;margin:-3px -
 .sharebox{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap}
 .sharebox input{flex:1;min-width:180px}
 @media(max-width:700px){.shared-card{margin:16px 12px}}
+
+.sentnote{background:var(--lane);border-radius:10px;padding:10px 12px;margin:10px 0}
+.sentnote p{margin:2px 0}
+.sentnote .ok{color:var(--ok);font-weight:600}
