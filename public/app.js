@@ -16,13 +16,13 @@ async function api(path, options = {}) {
 }
 // Send the person to log in, remembering the board/card link they were trying to open.
 function goToLogin() {
-  const back = location.pathname === '/board.html' ? '?next=' + encodeURIComponent(location.pathname + location.search) : '';
+  const back = (location.pathname === '/board.html' || location.pathname === '/card.html') ? '?next=' + encodeURIComponent(location.pathname + location.search) : '';
   location.href = '/login.html' + back;
 }
 // Only plain links to a board (optionally a card) are honoured after login, never other addresses.
 function nextLink() {
   const n = new URLSearchParams(location.search).get('next');
-  return n && /^\/board\.html\?id=\d+(&card=\d+)?$/.test(n) ? n : null;
+  return n && /^\/(board\.html\?id=\d+(&card=\d+)?|card\.html\?id=\d+)$/.test(n) ? n : null;
 }
 function authForm(path) {
   const next = nextLink();

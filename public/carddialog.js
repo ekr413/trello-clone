@@ -1,0 +1,144 @@
+// The card details dialog, shared by the board page and the standalone card page (card.html).
+// Needs app.js (api, h) and an overlay element with id "modal" in the page.
+//   opts.boardId  - set on the board page: the address bar then follows the open card
+//   opts.onClose  - called after the dialog closes (refresh the page behind it)
+//   opts.onError  - called with an Error when the card cannot be opened
+//   opts.invited  - (internal) email just invited, to show a signup link after re-render
+const CARD_COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
+
+async function openCardDialog(cardId, opts = {}) {
+  let card, me;
+  try { [card, me] = await Promise.all([api('/cards/' + cardId), api('/auth/me')]); } catch (e) { return (opts.onError || alert)(e); }
+  const canEdit = card.role !== 'viewer';
+  const overlay = document.getElementById('modal');
+  overlay.replaceChildren(); overlay.hidden = false;
+  const msg = h('p', { className: 'error' });
+  const fail = (e) => { msg.textContent = e.message; };
+  if (opts.boardId) history.replaceState(null, '', '/board.html?id=' + opts.boardId + '&card=' + cardId);
+  const close = () => {
+    if (opts.boardId) history.replaceState(null, '', '/board.html?id=' + opts.boardId);
+    overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null;
+    if (opts.onClose) opts.onClose();
+  };
+  overlay.onclick = (e) => { if (e.target === overlay) close(); };
+  document.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+
+  // Edits to title/description/due date save as soon as a field changes; other actions wait for them.
+  let pending = Promise.resolve();
+  const save = (fields) => { pending = pending.then(() => api('/cards/' + cardId, { method: 'PATCH', body: fields })).catch(fail); };
+  const act = async (fn) => {
+    msg.textContent = '';
+    try { await pending; const out = await fn(); openCardDialog(cardId, { ...opts, invited: out && out.invited }); } catch (e) { fail(e); }
+  };
+  const copyText = async (btn, text, label) => {
+    try { await navigator.clipboard.writeText(text); btn.textContent = '\u2713 ' + label; setTimeout(() => { btn.textContent = btn.dataset.label; }, 2000); } catch { prompt('Copy this link:', text); }
+  };
+
+  const link = location.origin + (card.via === 'board' ? '/board.html?id=' + card.board_id + '&card=' + cardId : '/card.html?id=' + cardId);
+  const copyBtn = h('button', { className: 'secondary', type: 'button', title: 'Copy a link to this card (only people who can open it will see it)', textContent: '\u{1F517} Copy link' });
+  copyBtn.dataset.label = copyBtn.textContent; copyBtn.onclick = () => copyText(copyBtn, link, 'Link copied');
+  const title = h('input', { className: 'big', value: card.title, maxLength: 200, disabled: !canEdit });
+  title.onchange = () => { if (title.value.trim()) save({ title: title.value }); else title.value = card.title; };
+
+  const labelName = h('input', { placeholder: 'New label', maxLength: 30, required: true });
+  const labelColor = h('select', {}, ...CARD_COLORS.map((c) => h('option', { value: c, textContent: c })));
+  const labelForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/labels', { method: 'POST', body: { name: labelName.value, color: labelColor.value } })); } },
+    labelName, labelColor, h('button', { textContent: 'Add label' }));
+  const labels = h('div', { className: 'labels' }, ...card.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color }, k.name + ' ',
+    ...(!canEdit ? [] : [h('button', { className: 'x', textContent: '\u00D7', title: 'Remove label', onclick: () => act(() => api('/labels/' + k.id, { method: 'DELETE' })) })]))));
+
+  const priority = h('select', { disabled: !canEdit, onchange: () => save({ priority: priority.value }) },
+    h('option', { value: '', textContent: 'None' }), h('option', { value: 'low', textContent: 'Low' }),
+    h('option', { value: 'medium', textContent: 'Medium' }), h('option', { value: 'high', textContent: 'High' }));
+  priority.value = card.priority || '';
+
+  const due = h('input', { type: 'date', value: card.due_date || '', disabled: !canEdit });
+  due.onchange = () => save({ due_date: due.value });
+  const clearDue = h('button', { className: 'secondary', type: 'button', textContent: 'Clear', onclick: () => { due.value = ''; save({ due_date: '' }); } });
+
+  const desc = h('textarea', { disabled: !canEdit, rows: 4, value: card.description, placeholder: 'Add a more detailed description...', maxLength: 5000 });
+  desc.onchange = () => save({ description: desc.value });
+
+  const done = card.items.filter((i) => i.done).length;
+  const items = card.items.map((i) => {
+    const box = h('input', { type: 'checkbox', checked: i.done, disabled: !canEdit, onchange: (e) => act(() => api('/items/' + i.id, { method: 'PATCH', body: { done: e.target.checked } })) });
+    return h('div', { className: 'item' + (i.done ? ' done' : '') }, box, h('span', { textContent: i.text }),
+      ...(canEdit ? [h('button', { className: 'x', textContent: '\u00D7', title: 'Delete item', onclick: () => act(() => api('/items/' + i.id, { method: 'DELETE' })) })] : []));
+  });
+  const itemText = h('input', { placeholder: 'Add a checklist item', maxLength: 200, required: true });
+  const itemForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/items', { method: 'POST', body: { text: itemText.value } })); } },
+    itemText, h('button', { textContent: 'Add' }));
+  const bar = h('div', { className: 'bar' }, h('div', { style: 'width:' + (card.items.length ? Math.round(done / card.items.length * 100) : 0) + '%' }));
+
+  // ---- Share with specific people: they get this one card (full dialog), not the board.
+  let people = [];
+  if (card.can_share) {
+    let sh = { members: [], invites: [] };
+    try { sh = await api('/cards/' + cardId + '/members'); } catch (e) { fail(e); }
+    const row = (email, ...ctl) => h('div', { className: 'person' }, h('span', { className: 'who', textContent: email }), ...ctl);
+    const roleSelect = (value, onchange) => {
+      const s = h('select', { onchange: (e) => onchange(e.target.value) }, h('option', { value: 'editor', textContent: 'Editor' }), h('option', { value: 'viewer', textContent: 'Viewer' }));
+      s.value = value; return s;
+    };
+    const rows = [
+      ...sh.members.map((m) => row(m.email, roleSelect(m.role, (r) => act(() => api('/cards/' + cardId + '/members/' + m.id, { method: 'PATCH', body: { role: r } }))),
+        h('button', { type: 'button', className: 'danger', textContent: 'Remove', onclick: () => { if (confirm('Stop sharing this card with ' + m.email + '?')) act(() => api('/cards/' + cardId + '/members/' + m.id, { method: 'DELETE' })); } }))),
+      ...sh.invites.map((i) => row(i.email, h('span', { className: 'tag', textContent: 'Invited as ' + i.role }),
+        h('button', { type: 'button', className: 'secondary', textContent: 'Cancel', onclick: () => act(() => api('/cards/' + cardId + '/invites/' + i.id, { method: 'DELETE' })) }))),
+    ];
+    const email = h('input', { type: 'email', placeholder: 'Email address', required: true, maxLength: 200 });
+    const roleSel = h('select', { title: 'Role' }, h('option', { value: 'editor', textContent: 'Editor (can edit)' }), h('option', { value: 'viewer', textContent: 'Viewer (read only)' }));
+    const form = h('form', { className: 'row', onsubmit: (e) => {
+      e.preventDefault();
+      act(async () => { const sent = email.value.trim().toLowerCase(); await api('/cards/' + cardId + '/invites', { method: 'POST', body: { email: sent, role: roleSel.value } }); return { invited: sent }; });
+    } }, email, roleSel, h('button', { textContent: 'Share' }));
+    let note = [];
+    if (opts.invited) {
+      const url = location.origin + '/signup.html?email=' + encodeURIComponent(opts.invited);
+      const box = h('input', { readOnly: true, value: url, onfocus: (e) => e.target.select() });
+      const cp = h('button', { type: 'button', className: 'secondary', textContent: 'Copy' }); cp.dataset.label = 'Copy'; cp.onclick = () => copyText(cp, url, 'Copied');
+      note = [h('div', { className: 'sentnote' }, h('p', { className: 'ok', textContent: '\u2713 Card shared with ' + opts.invited + '.' }),
+        h('p', { className: 'hint', textContent: 'The app does not send email. Tell them to open the app and accept the invitation, or, if they have no account yet, send this signup link.' }),
+        h('div', { className: 'sharebox' }, box, cp))];
+    }
+    people = [h('h3', { textContent: 'Share with people' }),
+      h('p', { className: 'hint', textContent: 'They get this whole card (checklist, labels, description) but nothing else on the board. They accept the invitation first.' }),
+      ...note, ...rows, form];
+  }
+
+  // ---- Public read-only link for anyone (off by default).
+  let pub = [];
+  if (card.can_share) {
+    if (card.share_token) {
+      const url = location.origin + '/shared.html?t=' + card.share_token;
+      const box = h('input', { readOnly: true, value: url, title: 'Anyone with this link can view this card', onfocus: (e) => e.target.select() });
+      const copy = h('button', { type: 'button', className: 'secondary', textContent: 'Copy' }); copy.dataset.label = 'Copy'; copy.onclick = () => copyText(copy, url, 'Copied');
+      pub = [h('h3', { textContent: 'Public link' }),
+        h('p', { className: 'hint', textContent: 'Anyone with this link can view this card (read only, no login). They cannot see the rest of the board.' }),
+        h('div', { className: 'sharebox' }, box, copy,
+          h('button', { type: 'button', className: 'danger', textContent: 'Stop sharing', onclick: () => act(() => api('/cards/' + cardId + '/share', { method: 'DELETE' })) }))];
+    } else {
+      pub = [h('h3', { textContent: 'Public link' }),
+        h('p', { className: 'hint', textContent: 'Share a read-only view with anyone, no login needed.' }),
+        h('div', { className: 'sharebox' }, h('button', { type: 'button', textContent: 'Create public link', onclick: () => act(() => api('/cards/' + cardId + '/share', { method: 'POST' })) }))];
+    }
+  }
+
+  // People who only have this card (not the board) can leave it.
+  const leave = card.via === 'card' ? [h('h3', { textContent: 'Shared with you' }),
+    h('p', { className: 'hint', textContent: 'This card was shared with you. You can only see this card, not the rest of the board.' }),
+    h('div', { className: 'sharebox' }, h('button', { type: 'button', className: 'danger', textContent: 'Leave this card', onclick: async () => {
+      if (!confirm('Leave this card? You will lose access until you are invited again.')) return;
+      try { await api('/cards/' + cardId + '/members/' + me.id, { method: 'DELETE' }); close(); } catch (e) { fail(e); }
+    } }))] : [];
+
+  overlay.append(h('div', { className: 'dialog', role: 'dialog' },
+    h('div', { className: 'row' }, title, copyBtn, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
+    ...(canEdit ? [] : [h('p', { className: 'hint', textContent: card.via === 'card' ? 'You have view-only access to this card.' : 'You have view-only access to this board.' })]),
+    h('h3', { textContent: 'Labels' }), labels, ...(canEdit ? [labelForm] : []),
+    h('h3', { textContent: 'Priority' }), h('div', { className: 'row' }, priority),
+    h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, ...(canEdit ? [clearDue] : [])),
+    h('h3', { textContent: 'Description' }), desc,
+    h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
+    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...people, ...pub, ...leave, msg));
+}

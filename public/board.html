@@ -6,7 +6,7 @@
 <p class="error" id="error" style="padding:0 24px"></p>
 <div class="lists" id="lists"></div>
 <div class="overlay" id="modal" hidden></div>
-<script src="app.js"></script>
+<script src="app.js"></script><script src="carddialog.js"></script>
 <script>
 if (!localStorage.getItem('token')) goToLogin();
 const id = new URLSearchParams(location.search).get('id');
@@ -15,95 +15,11 @@ const show = (e) => (err.textContent = e.message);
 let dragging = null;
 let canEdit = true; // false for viewers: the page is read-only (the server enforces this too)
 
-const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function fmtDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
 
 // Card details dialog: title, labels, due date, description, checklist.
-async function openCard(cardId) {
-  let card;
-  try { card = await api('/cards/' + cardId); } catch (e) { return show(e); }
-  const overlay = document.getElementById('modal');
-  overlay.replaceChildren(); overlay.hidden = false;
-  const msg = h('p', { className: 'error' });
-  const fail = (e) => { msg.textContent = e.message; };
-  history.replaceState(null, '', '/board.html?id=' + id + '&card=' + cardId);
-  const close = () => { history.replaceState(null, '', '/board.html?id=' + id); overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null; load(); };
-  overlay.onclick = (e) => { if (e.target === overlay) close(); };
-  document.onkeydown = (e) => { if (e.key === 'Escape') close(); };
-
-  // Edits to title/description/due date save as soon as a field changes; other actions wait for them.
-  let pending = Promise.resolve();
-  const save = (fields) => { pending = pending.then(() => api('/cards/' + cardId, { method: 'PATCH', body: fields })).catch(fail); };
-  const act = async (fn) => { msg.textContent = ''; try { await pending; await fn(); openCard(cardId); } catch (e) { fail(e); } };
-
-  const copyBtn = h('button', { className: 'secondary', type: 'button', title: 'Copy a link to this card (people on this board can open it)', textContent: '\u{1F517} Copy link',
-    onclick: async () => {
-      const url = location.origin + '/board.html?id=' + id + '&card=' + cardId;
-      try { await navigator.clipboard.writeText(url); copyBtn.textContent = '\u2713 Link copied'; setTimeout(() => { copyBtn.textContent = '\u{1F517} Copy link'; }, 2000); }
-      catch { prompt('Copy this link:', url); }
-    } });
-  const title = h('input', { className: 'big', value: card.title, maxLength: 200, disabled: !canEdit });
-  title.onchange = () => { if (title.value.trim()) save({ title: title.value }); else title.value = card.title; };
-
-  const labelName = h('input', { placeholder: 'New label', maxLength: 30, required: true });
-  const labelColor = h('select', {}, ...COLORS.map((c) => h('option', { value: c, textContent: c })));
-  const labelForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/labels', { method: 'POST', body: { name: labelName.value, color: labelColor.value } })); } },
-    labelName, labelColor, h('button', { textContent: 'Add label' }));
-  const labels = h('div', { className: 'labels' }, ...card.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color }, k.name + ' ',
-    ...(!canEdit ? [] : [h('button', { className: 'x', textContent: '\u00D7', title: 'Remove label', onclick: () => act(() => api('/labels/' + k.id, { method: 'DELETE' })) })]))));
-
-  const priority = h('select', { disabled: !canEdit, onchange: () => save({ priority: priority.value }) },
-    h('option', { value: '', textContent: 'None' }), h('option', { value: 'low', textContent: 'Low' }),
-    h('option', { value: 'medium', textContent: 'Medium' }), h('option', { value: 'high', textContent: 'High' }));
-  priority.value = card.priority || '';
-
-  const due = h('input', { type: 'date', value: card.due_date || '', disabled: !canEdit });
-  due.onchange = () => save({ due_date: due.value });
-  const clearDue = h('button', { className: 'secondary', type: 'button', textContent: 'Clear', onclick: () => { due.value = ''; save({ due_date: '' }); } });
-
-  const desc = h('textarea', { disabled: !canEdit, rows: 4, value: card.description, placeholder: 'Add a more detailed description...', maxLength: 5000 });
-  desc.onchange = () => save({ description: desc.value });
-
-  const done = card.items.filter((i) => i.done).length;
-  const items = card.items.map((i) => {
-    const box = h('input', { type: 'checkbox', checked: i.done, disabled: !canEdit, onchange: (e) => act(() => api('/items/' + i.id, { method: 'PATCH', body: { done: e.target.checked } })) });
-    return h('div', { className: 'item' + (i.done ? ' done' : '') }, box, h('span', { textContent: i.text }),
-      ...(canEdit ? [h('button', { className: 'x', textContent: '\u00D7', title: 'Delete item', onclick: () => act(() => api('/items/' + i.id, { method: 'DELETE' })) })] : []));
-  });
-  const itemText = h('input', { placeholder: 'Add a checklist item', maxLength: 200, required: true });
-  const itemForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/items', { method: 'POST', body: { text: itemText.value } })); } },
-    itemText, h('button', { textContent: 'Add' }));
-  const bar = h('div', { className: 'bar' }, h('div', { style: 'width:' + (card.items.length ? Math.round(done / card.items.length * 100) : 0) + '%' }));
-
-  // Public read-only link for people who are not on the board (off by default).
-  let pub = [];
-  if (card.can_share) {
-    if (card.share_token) {
-      const url = location.origin + '/shared.html?t=' + card.share_token;
-      const box = h('input', { readOnly: true, value: url, title: 'Anyone with this link can view this card', onfocus: (e) => e.target.select() });
-      const copy = h('button', { type: 'button', className: 'secondary', textContent: 'Copy',
-        onclick: async () => { try { await navigator.clipboard.writeText(url); copy.textContent = '\u2713 Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 2000); } catch { box.select(); } } });
-      pub = [h('h3', { textContent: 'Public link' }),
-        h('p', { className: 'hint', textContent: 'Anyone with this link can view this card (read only, no login). They cannot see the rest of the board.' }),
-        h('div', { className: 'sharebox' }, box, copy,
-          h('button', { type: 'button', className: 'danger', textContent: 'Stop sharing', onclick: () => act(() => api('/cards/' + cardId + '/share', { method: 'DELETE' })) }))];
-    } else {
-      pub = [h('h3', { textContent: 'Public link' }),
-        h('p', { className: 'hint', textContent: 'Share this card with someone who is not on the board. They get a read-only view, no login needed.' }),
-        h('div', { className: 'sharebox' }, h('button', { type: 'button', textContent: 'Create public link', onclick: () => act(() => api('/cards/' + cardId + '/share', { method: 'POST' })) }))];
-    }
-  }
-  overlay.append(h('div', { className: 'dialog', role: 'dialog' },
-    h('div', { className: 'row' }, title, copyBtn, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
-    ...(canEdit ? [] : [h('p', { className: 'hint', textContent: 'You have view-only access to this board.' })]),
-    h('h3', { textContent: 'Labels' }), labels, ...(canEdit ? [labelForm] : []),
-    h('h3', { textContent: 'Priority' }), h('div', { className: 'row' }, priority),
-    h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, ...(canEdit ? [clearDue] : [])),
-    h('h3', { textContent: 'Description' }), desc,
-    h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
-    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...pub, msg));
-}
+function openCard(cardId) { return openCardDialog(cardId, { boardId: id, onClose: load, onError: show }); }
 
 async function load() {
   const [lists, cards] = await Promise.all([api('/boards/' + id + '/lists'), api('/boards/' + id + '/cards')]);

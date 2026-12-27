@@ -49,8 +49,15 @@ CREATE TABLE IF NOT EXISTS email_invites (
   inviter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'editor',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (board_id, email)
+  card_id INTEGER REFERENCES cards(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- People given access to one single card (not the whole board).
+CREATE TABLE IF NOT EXISTS card_members (
+  card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'editor',
+  PRIMARY KEY (card_id, user_id)
 );
 CREATE TABLE IF NOT EXISTS card_labels (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,6 +89,28 @@ if (!db.prepare('PRAGMA table_info(board_members)').all().some((c) => c.name ===
 if (!db.prepare('PRAGMA table_info(invitations)').all().some((c) => c.name === 'role')) {
   db.exec("ALTER TABLE invitations ADD COLUMN role TEXT NOT NULL DEFAULT 'editor'");
 }
+// Card-level sharing: invitations (and waiting email invitations) can point at a single card.
+if (!db.prepare('PRAGMA table_info(invitations)').all().some((c) => c.name === 'card_id')) {
+  db.exec('ALTER TABLE invitations ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE CASCADE');
+}
+db.exec('DROP INDEX IF EXISTS one_pending_invite');
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_pending_invite_v2 ON invitations(board_id, invitee_id, COALESCE(card_id, 0)) WHERE status = 'pending'");
+if (!db.prepare('PRAGMA table_info(email_invites)').all().some((c) => c.name === 'card_id')) {
+  // older shape had UNIQUE(board_id, email) inline: rebuild the table (keeps its rows)
+  db.exec(`ALTER TABLE email_invites RENAME TO email_invites_old;
+    CREATE TABLE email_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+      inviter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'editor',
+      card_id INTEGER REFERENCES cards(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    INSERT INTO email_invites (id, board_id, inviter_id, email, role, created_at) SELECT id, board_id, inviter_id, email, role, created_at FROM email_invites_old;
+    DROP TABLE email_invites_old;`);
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS one_email_invite ON email_invites(board_id, email, COALESCE(card_id, 0))');
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'name')) {
   db.exec('ALTER TABLE users ADD COLUMN name TEXT');
 }

@@ -5,6 +5,7 @@
 <header><strong>My To-do list</strong><div><span id="who"></span><button class="secondary" id="logout">Log out</button></div></header>
 <main>
 <section class="invites" id="invites" hidden></section>
+<section class="sharedcards" id="sharedcards" hidden></section>
 <div class="boards" id="boards"></div>
 <form class="new" id="new"><input id="title" placeholder="New board title" maxlength="100" required><button type="submit">Create board</button></form>
 <p class="error" id="error"></p>
@@ -26,11 +27,21 @@ async function loadInvites() {
       try { await api('/invitations/' + i.id + '/' + action, { method: 'POST' }); load(); } catch (e) { show(e); }
     };
     box.append(h('div', { className: 'invite' },
-      h('span', {}, h('strong', { textContent: i.inviter_email }), ' invited you to the board ', h('strong', { textContent: '\u201C' + i.board_title + '\u201D' }), ' as ' + (i.role === 'viewer' ? 'a viewer (read only)' : 'an editor') + '.'),
+      h('span', {}, h('strong', { textContent: i.inviter_email }), i.card_id ? ' shared the task ' : ' invited you to the board ', h('strong', { textContent: '\u201C' + (i.card_id ? i.card_title : i.board_title) + '\u201D' }), ' as ' + (i.role === 'viewer' ? 'a viewer (read only)' : 'an editor') + '.'),
       h('div', {}, h('button', { textContent: 'Accept', onclick: answer('accept') }), h('button', { className: 'secondary', textContent: 'Decline', onclick: answer('decline') }))));
   }
 }
 
+// Tasks (cards) other people shared with me directly, without giving me their board.
+async function loadSharedCards() {
+  const box = document.getElementById('sharedcards');
+  const cards = await api('/cards/shared-with-me');
+  box.hidden = !cards.length; box.replaceChildren();
+  if (!cards.length) return;
+  box.append(h('h2', { textContent: 'Shared with me' }),
+    ...cards.map((c) => h('a', { className: 'sharedcard', href: '/card.html?id=' + c.id },
+      h('strong', { textContent: c.title }), h('small', { textContent: 'From ' + c.owner_email + ' \u00B7 ' + (c.role === 'viewer' ? 'view only' : 'you can edit') }))));
+}
 async function loadBoards() {
   const boards = await api('/boards');
   list.replaceChildren();
@@ -75,7 +86,7 @@ async function loadBoards() {
 }
 
 let me = null;
-function load() { err.textContent = ''; return Promise.all([loadInvites(), loadBoards()]).catch(show); }
+function load() { err.textContent = ''; return Promise.all([loadInvites(), loadBoards(), loadSharedCards()]).catch(show); }
 
 document.getElementById('new').addEventListener('submit', async (e) => {
   e.preventDefault(); err.textContent = '';

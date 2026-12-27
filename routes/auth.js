@@ -22,8 +22,8 @@ router.post('/signup', (req, res) => {
   const hash = bcrypt.hashSync(password, 10);
   const id = db.prepare('INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)').run(email, name, hash).lastInsertRowid;
   // Anyone who invited this address before it had an account: turn those into normal invitations to accept or decline.
-  const waiting = db.prepare('SELECT board_id, inviter_id, role FROM email_invites WHERE email = ?').all(email);
-  for (const w of waiting) db.prepare('INSERT OR IGNORE INTO invitations (board_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?)').run(w.board_id, w.inviter_id, id, w.role);
+  const waiting = db.prepare('SELECT board_id, card_id, inviter_id, role FROM email_invites WHERE email = ?').all(email);
+  for (const w of waiting) db.prepare('INSERT OR IGNORE INTO invitations (board_id, card_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?, ?)').run(w.board_id, w.card_id, w.inviter_id, id, w.role);
   db.prepare('DELETE FROM email_invites WHERE email = ?').run(email);
   res.status(201).json({ token: sign({ id, email }) });
 });
