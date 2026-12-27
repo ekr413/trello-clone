@@ -13,6 +13,7 @@ const id = new URLSearchParams(location.search).get('id');
 const host = document.getElementById('lists'), err = document.getElementById('error');
 const show = (e) => (err.textContent = e.message);
 let dragging = null;
+let myId = null; // for highlighting cards assigned to me
 let canEdit = true; // false for viewers: the page is read-only (the server enforces this too)
 
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -81,7 +82,14 @@ async function load() {
       if (c.priority) { ce.classList.add('p-' + c.priority); badges.push(h('span', { className: 'badge prio-' + c.priority, textContent: '\u2691 ' + c.priority[0].toUpperCase() + c.priority.slice(1) })); }
       if (c.due_date) badges.push(h('span', { className: 'badge' + (c.due_date < today() ? ' overdue' : ''), textContent: '\u{1F4C5} ' + fmtDate(c.due_date) }));
       if (c.items_total) badges.push(h('span', { className: 'badge' + (c.items_done === c.items_total ? ' complete' : ''), textContent: '\u2611 ' + c.items_done + '/' + c.items_total }));
+      if (c.comment_count) badges.push(h('span', { className: 'badge', textContent: '\u{1F4AC} ' + c.comment_count, title: c.comment_count + (c.comment_count === 1 ? ' comment' : ' comments') }));
       if (c.description) badges.push(h('span', { className: 'badge', textContent: '\u2261', title: 'Has a description' }));
+      if (c.assignees.length) {
+        const shown = c.assignees.slice(0, 3);
+        badges.push(h('span', { className: 'faces', title: 'Assigned to ' + c.assignees.map(personName).join(', ') },
+          ...shown.map((u) => h('span', { className: 'avatar' + (u.id === myId ? ' me' : ''), textContent: initials(u) })),
+          ...(c.assignees.length > 3 ? [h('span', { className: 'avatar more', textContent: '+' + (c.assignees.length - 3) })] : [])));
+      }
       if (badges.length) ce.append(h('div', { className: 'badges' }, ...badges));
       ce.onclick = (e) => { if (e.target.tagName !== 'BUTTON' && !(canEdit && e.target === ctitle) && e.target.tagName !== 'INPUT') openCard(c.id); };
       const ca = document.createElement('div');
@@ -117,14 +125,14 @@ async function load() {
 }
 document.getElementById('logout').onclick = () => { localStorage.removeItem('token'); location.href = '/login.html'; };
 document.getElementById('members').onclick = () => openMembers(id, load);
-showGreeting().catch(() => {});
+const greeted = showGreeting().then((u) => { myId = u.id; }).catch(() => {});
 // Let people who land straight on a board know they have invitations waiting.
 api('/invitations').then((list) => {
   if (!list.length) return;
   const a = document.getElementById('inv');
   a.textContent = '\u2709 ' + list.length + (list.length === 1 ? ' invitation' : ' invitations'); a.hidden = false;
 }).catch(() => {});
-api('/boards/' + id).then((b) => { document.getElementById('name').textContent = b.title; document.title = b.title;
+api('/boards/' + id).then(async (b) => { document.getElementById('name').textContent = b.title; document.title = b.title; await greeted;
   canEdit = b.role !== 'viewer';
   const want = new URLSearchParams(location.search).get('card');
   if (want) setTimeout(() => openCard(Number(want)), 0); // opened from a shared card link

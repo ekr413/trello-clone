@@ -166,3 +166,9 @@ function clickOrDouble(el, single, dbl) {
   });
   el.addEventListener('dblclick', (e) => { e.preventDefault(); clearTimeout(timer); dbl(e); });
 }
+
+// How to show a person: their name, or the first part of their email for older accounts.
+function personName(u) { return u.name || String(u.email).split('@')[0]; }
+function initials(u) { const p = personName(u).trim().split(/\s+/); return ((p[0][0] || '?') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
+// SQLite stores UTC as "YYYY-MM-DD HH:MM:SS".
+function fmtWhen(s) { return new Date(s.replace(' ', 'T') + 'Z').toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }

@@ -47,7 +47,7 @@ async function openCardDialog(cardId, opts = {}) {
   const labels = h('div', { className: 'labels' }, ...card.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color }, k.name + ' ',
     ...(!canEdit ? [] : [h('button', { className: 'x', textContent: '\u00D7', title: 'Remove label', onclick: () => act(() => api('/labels/' + k.id, { method: 'DELETE' })) })]))));
 
-  const priority = h('select', { disabled: !canEdit, onchange: () => save({ priority: priority.value }) },
+  const priority = h('select', { title: 'Priority', disabled: !canEdit, onchange: () => save({ priority: priority.value }) },
     h('option', { value: '', textContent: 'None' }), h('option', { value: 'low', textContent: 'Low' }),
     h('option', { value: 'medium', textContent: 'Medium' }), h('option', { value: 'high', textContent: 'High' }));
   priority.value = card.priority || '';
@@ -69,6 +69,57 @@ async function openCardDialog(cardId, opts = {}) {
   const itemForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/items', { method: 'POST', body: { text: itemText.value } })); } },
     itemText, h('button', { textContent: 'Add' }));
   const bar = h('div', { className: 'bar' }, h('div', { style: 'width:' + (card.items.length ? Math.round(done / card.items.length * 100) : 0) + '%' }));
+
+  // ---- Assigned to: board people who are working on this card.
+  let assign = [];
+  {
+    const chips = card.assignees.map((u) => h('span', { className: 'assignee', title: u.email },
+      h('span', { className: 'avatar', textContent: initials(u) }), personName(u),
+      ...(card.can_share ? [h('button', { type: 'button', className: 'x', textContent: '\u00D7', title: 'Unassign', onclick: () => act(() => api('/cards/' + cardId + '/assignees/' + u.id, { method: 'DELETE' })) })] : [])));
+    let picker = [];
+    if (card.can_share) {
+      let ppl = [];
+      try { ppl = await api('/cards/' + cardId + '/people'); } catch (e) { fail(e); }
+      const free = ppl.filter((p) => !card.assignees.some((a) => a.id === p.id));
+      if (free.length) {
+        const sel = h('select', { title: 'Assign this card to someone', onchange: () => { if (sel.value) act(() => api('/cards/' + cardId + '/assignees', { method: 'POST', body: { user_id: Number(sel.value) } })); } },
+          h('option', { value: '', textContent: '+ Assign to...' }), ...free.map((p) => h('option', { value: p.id, textContent: personName(p) + (p.id === card.me ? ' (you)' : '') + ' \u2013 ' + p.email })));
+        picker = [sel];
+      }
+    }
+    if (chips.length || picker.length) assign = [h('h3', { textContent: 'Assigned to' }), h('div', { className: 'assignees' }, ...(chips.length ? chips : [h('span', { className: 'hint', textContent: 'Nobody yet' })]), ...picker)];
+  }
+
+  // ---- Comments: updated in place so the dialog keeps its scroll position.
+  const list = h('div', { className: 'comments' });
+  const draft = h('textarea', { rows: 2, maxLength: 2000, placeholder: 'Write a comment...' });
+  async function loadComments() {
+    let cs = [];
+    try { cs = await api('/cards/' + cardId + '/comments'); } catch (e) { return fail(e); }
+    list.replaceChildren(...(cs.length ? cs.map((m) => {
+      const body = h('div', { className: 'cbody', textContent: m.body });
+      const row = h('div', { className: 'comment' }, h('span', { className: 'avatar', textContent: initials(m.author), title: m.author.email }),
+        h('div', { className: 'cmain' }, h('div', { className: 'cmeta' }, h('strong', { textContent: personName(m.author) }), ' ' + fmtWhen(m.created_at) + (m.edited_at ? ' \u00B7 edited' : '')), body));
+      const tools = h('div', { className: 'ctools' });
+      if (m.mine && canEdit) tools.append(h('button', { type: 'button', className: 'linkbtn', textContent: 'Edit', onclick: () => {
+        const ta = h('textarea', { rows: 2, maxLength: 2000, value: m.body });
+        const saveBtn = h('button', { type: 'button', textContent: 'Save', onclick: async () => { try { await api('/cards/' + cardId + '/comments/' + m.id, { method: 'PATCH', body: { body: ta.value } }); loadComments(); } catch (e) { fail(e); } } });
+        body.replaceWith(h('div', { className: 'cedit' }, ta, h('div', { className: 'row' }, saveBtn, h('button', { type: 'button', className: 'secondary', textContent: 'Cancel', onclick: loadComments })))); tools.remove(); ta.focus();
+      } }));
+      if (m.can_delete) tools.append(h('button', { type: 'button', className: 'linkbtn', textContent: 'Delete', onclick: async () => { if (!confirm('Delete this comment?')) return; try { await api('/cards/' + cardId + '/comments/' + m.id, { method: 'DELETE' }); loadComments(); } catch (e) { fail(e); } } }));
+      row.querySelector('.cmain').append(tools); return row;
+    }) : [h('p', { className: 'hint', textContent: 'No comments yet.' })]));
+  }
+  const post = async () => {
+    if (!draft.value.trim()) return;
+    msg.textContent = '';
+    try { await api('/cards/' + cardId + '/comments', { method: 'POST', body: { body: draft.value } }); draft.value = ''; await loadComments(); } catch (e) { fail(e); }
+  };
+  draft.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); post(); } };
+  const comments = [h('h3', { textContent: 'Comments' }), list,
+    ...(canEdit ? [draft, h('div', { className: 'row' }, h('button', { type: 'button', textContent: 'Comment', onclick: post }), h('span', { className: 'hint', textContent: 'Ctrl+Enter to post' }))]
+      : [h('p', { className: 'hint', textContent: 'Viewers can read comments but not write them.' })])];
+  loadComments();
 
   // ---- Share with specific people: they get this one card (full dialog), not the board.
   let people = [];
@@ -135,10 +186,11 @@ async function openCardDialog(cardId, opts = {}) {
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, title, copyBtn, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
     ...(canEdit ? [] : [h('p', { className: 'hint', textContent: card.via === 'card' ? 'You have view-only access to this card.' : 'You have view-only access to this board.' })]),
+    ...assign,
     h('h3', { textContent: 'Labels' }), labels, ...(canEdit ? [labelForm] : []),
     h('h3', { textContent: 'Priority' }), h('div', { className: 'row' }, priority),
     h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, ...(canEdit ? [clearDue] : [])),
     h('h3', { textContent: 'Description' }), desc,
     h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
-    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...people, ...pub, ...leave, msg));
+    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), ...comments, ...people, ...pub, ...leave, msg));
 }

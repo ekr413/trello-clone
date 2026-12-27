@@ -101,6 +101,9 @@ router.delete('/:id/members/:userId', (req, res) => {
   if (!owns(req) || !(isOwner(req) || target === req.user.id)) return res.status(404).json({ error: 'Not found' });
   const r = db.prepare('DELETE FROM board_members WHERE board_id = ? AND user_id = ?').run(req.params.id, target);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  // they can no longer open these cards (unless the card was also shared with them directly), so unassign them
+  db.prepare(`DELETE FROM card_assignees WHERE user_id = ? AND card_id IN (SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = ?)
+    AND card_id NOT IN (SELECT card_id FROM card_members WHERE user_id = ?)`).run(target, req.params.id, target);
   res.status(204).end();
 });
 
@@ -120,6 +123,16 @@ router.get('/:id/cards', (req, res) => {
     `SELECT k.card_id, k.id, k.name, k.color FROM card_labels k JOIN cards c ON c.id = k.card_id
      JOIN lists l ON l.id = c.list_id WHERE l.board_id = ? ORDER BY k.id`).all(req.params.id);
   for (const c of cards) c.labels = labels.filter((k) => k.card_id === c.id).map(({ id, name, color }) => ({ id, name, color }));
+  const assigned = db.prepare(
+    `SELECT a.card_id, u.id, u.name, u.email FROM card_assignees a JOIN users u ON u.id = a.user_id
+     JOIN cards c ON c.id = a.card_id JOIN lists l ON l.id = c.list_id WHERE l.board_id = ? ORDER BY u.id`).all(req.params.id);
+  const counts = Object.fromEntries(db.prepare(
+    `SELECT m.card_id, COUNT(*) AS n FROM comments m JOIN cards c ON c.id = m.card_id JOIN lists l ON l.id = c.list_id
+     WHERE l.board_id = ? GROUP BY m.card_id`).all(req.params.id).map((r) => [r.card_id, r.n]));
+  for (const c of cards) {
+    c.assignees = assigned.filter((a) => a.card_id === c.id).map(({ id, name, email }) => ({ id, name, email }));
+    c.comment_count = counts[c.id] || 0;
+  }
   res.json(cards);
 });
 

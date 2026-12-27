@@ -292,3 +292,21 @@ input.inline-edit{font:inherit;font-weight:inherit;padding:2px 6px;margin:-3px -
 .sharedcards h2{color:#fff;font-size:1.05rem;margin:8px 0}
 .sharedcard{display:flex;flex-direction:column;gap:2px;background:var(--surface);border-radius:12px;padding:10px 14px;margin-bottom:8px;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .sharedcard small{color:var(--muted)}
+
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--primary);color:#fff;font-size:.65rem;font-weight:700;flex:none}
+.avatar.me{outline:2px solid #f59e0b;outline-offset:1px}
+.avatar.more{background:var(--muted)}
+.faces{display:inline-flex;gap:-4px;margin-left:auto}
+.faces .avatar{margin-left:-5px;border:2px solid var(--surface);box-sizing:content-box;width:20px;height:20px}
+.faces .avatar:first-child{margin-left:0}
+.assignees{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.assignee{display:inline-flex;align-items:center;gap:6px;background:var(--lane);border-radius:999px;padding:3px 8px 3px 4px;font-size:.85rem}
+.comments{display:flex;flex-direction:column;gap:12px;margin-bottom:10px}
+.comment{display:flex;gap:10px;align-items:flex-start}
+.cmain{flex:1;min-width:0}
+.cmeta{font-size:.78rem;color:var(--muted)}
+.cmeta strong{color:var(--text,inherit);font-size:.85rem}
+.cbody{white-space:pre-wrap;word-break:break-word;margin-top:2px}
+.ctools{display:flex;gap:12px;margin-top:2px}
+.linkbtn{background:none;border:0;padding:0;color:var(--muted);font-size:.78rem;cursor:pointer;text-decoration:underline;width:auto}
+.cedit textarea{width:100%}

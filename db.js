@@ -59,6 +59,21 @@ CREATE TABLE IF NOT EXISTS card_members (
   role TEXT NOT NULL DEFAULT 'editor',
   PRIMARY KEY (card_id, user_id)
 );
+-- Who a card is assigned to (people who can open the card), and the discussion on it.
+CREATE TABLE IF NOT EXISTS card_assignees (
+  card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (card_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  edited_at TEXT
+);
+CREATE INDEX IF NOT EXISTS comments_by_card ON comments(card_id, id);
 CREATE TABLE IF NOT EXISTS card_labels (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,

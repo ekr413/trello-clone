@@ -33,6 +33,8 @@ router.get('/:id', (req, res) => {
   card.items = db.prepare('SELECT id, text, done FROM checklist_items WHERE card_id = ? ORDER BY position, id')
     .all(card.id).map((i) => ({ ...i, done: !!i.done }));
   // The public link is only revealed to people who can manage it (not viewers).
+  card.assignees = db.prepare('SELECT u.id, u.name, u.email FROM card_assignees a JOIN users u ON u.id = a.user_id WHERE a.card_id = ? ORDER BY u.id').all(card.id);
+  card.me = req.user.id;
   const role = roleForCard(card.id, req.user.id), brole = boardRoleForCard(card.id, req.user.id);
   card.role = role;                 // owner / editor / viewer
   card.via = brole ? 'board' : 'card'; // how this person can see it
@@ -138,6 +140,69 @@ router.delete('/:id', (req, res) => {
   res.status(204).end();
 });
 
+// ---- Assigning a card to people who can open it (board owner/editors manage this) ----
+const nameOf = (u) => u.name || u.email.split('@')[0];
+router.get('/:id/people', (req, res) => {
+  if (!canManage(req)) return res.status(404).json({ error: 'Not found' });
+  const bid = db.prepare('SELECT l.board_id FROM cards c JOIN lists l ON l.id = c.list_id WHERE c.id = ?').get(req.params.id).board_id;
+  res.json(db.prepare(
+    `SELECT u.id, u.name, u.email FROM users u WHERE u.id IN (SELECT user_id FROM boards WHERE id = ?)
+       OR u.id IN (SELECT user_id FROM board_members WHERE board_id = ?) OR u.id IN (SELECT user_id FROM card_members WHERE card_id = ?)
+     ORDER BY u.email`).all(bid, bid, req.params.id));
+});
+
+router.post('/:id/assignees', (req, res) => {
+  if (!canManage(req)) return blocked(res, boardRoleForCard(req.params.id, req.user.id)) || res.status(404).json({ error: 'Not found' });
+  const uid = Number(req.body.user_id);
+  if (!Number.isInteger(uid) || !roleForCard(req.params.id, uid)) return res.status(400).json({ error: 'That person does not have access to this card.' });
+  db.prepare('INSERT OR IGNORE INTO card_assignees (card_id, user_id) VALUES (?, ?)').run(req.params.id, uid);
+  res.status(201).json({ user_id: uid });
+});
+
+router.delete('/:id/assignees/:userId', (req, res) => {
+  if (!canManage(req)) return blocked(res, boardRoleForCard(req.params.id, req.user.id)) || res.status(404).json({ error: 'Not found' });
+  const r = db.prepare('DELETE FROM card_assignees WHERE card_id = ? AND user_id = ?').run(req.params.id, Number(req.params.userId));
+  if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  res.status(204).end();
+});
+
+// ---- Comments: anyone who can open the card reads them; editors and owners write. Edit/delete your own; the board owner can delete any. ----
+const cleanBody = (b) => (typeof b === 'string' && b.trim() && b.trim().length <= 2000 ? b.trim() : null);
+router.get('/:id/comments', (req, res) => {
+  if (!roleForCard(req.params.id, req.user.id)) return res.status(404).json({ error: 'Not found' });
+  const rows = db.prepare(
+    `SELECT m.id, m.body, m.created_at, m.edited_at, u.id AS user_id, u.name, u.email FROM comments m JOIN users u ON u.id = m.user_id
+     WHERE m.card_id = ? ORDER BY m.id`).all(req.params.id);
+  const boardRole = boardRoleForCard(req.params.id, req.user.id);
+  res.json(rows.map((r) => ({ id: r.id, body: r.body, created_at: r.created_at, edited_at: r.edited_at, author: { id: r.user_id, name: r.name, email: r.email },
+    mine: r.user_id === req.user.id, can_delete: r.user_id === req.user.id || boardRole === 'owner' })));
+});
+router.post('/:id/comments', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
+  const body = cleanBody(req.body.body);
+  if (!body) return res.status(400).json({ error: 'Write a comment (up to 2000 characters).' });
+  const id = db.prepare('INSERT INTO comments (card_id, user_id, body) VALUES (?, ?, ?)').run(req.params.id, req.user.id, body).lastInsertRowid;
+  res.status(201).json({ id });
+});
+router.patch('/:id/comments/:cid', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
+  const body = cleanBody(req.body.body);
+  if (!body) return res.status(400).json({ error: 'Write a comment (up to 2000 characters).' });
+  const r = db.prepare("UPDATE comments SET body = ?, edited_at = CURRENT_TIMESTAMP WHERE id = ? AND card_id = ? AND user_id = ?").run(body, req.params.cid, req.params.id, req.user.id);
+  if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  res.json({ id: Number(req.params.cid) });
+});
+router.delete('/:id/comments/:cid', (req, res) => {
+  const role = roleForCard(req.params.id, req.user.id);
+  if (!role) return res.status(404).json({ error: 'Not found' });
+  const c = db.prepare('SELECT user_id FROM comments WHERE id = ? AND card_id = ?').get(req.params.cid, req.params.id);
+  if (!c) return res.status(404).json({ error: 'Not found' });
+  const owner = boardRoleForCard(req.params.id, req.user.id) === 'owner';
+  if (c.user_id !== req.user.id && !owner) return res.status(403).json({ error: 'You can only delete your own comments.' });
+  db.prepare('DELETE FROM comments WHERE id = ?').run(req.params.cid);
+  res.status(204).end();
+});
+
 // ---- Sharing one card with specific people (they see only this card, not the board) ----
 const ROLES = ['editor', 'viewer'];
 const canManage = (req) => { const r = boardRoleForCard(req.params.id, req.user.id); return r === 'owner' || r === 'editor'; };
@@ -199,6 +264,7 @@ router.delete('/:id/members/:userId', (req, res) => {
   if (!(canManage(req) || target === req.user.id)) return res.status(404).json({ error: 'Not found' });
   const r = db.prepare('DELETE FROM card_members WHERE card_id = ? AND user_id = ?').run(req.params.id, target);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  if (!boardRoleForCard(req.params.id, target)) db.prepare('DELETE FROM card_assignees WHERE card_id = ? AND user_id = ?').run(req.params.id, target);
   res.status(204).end();
 });
 
