@@ -4,12 +4,21 @@
 <body>
 <header><strong>My To-do list</strong><div><span id="who"></span><button class="secondary" id="logout">Log out</button></div></header>
 <main>
+<p class="error" id="error"></p>
 <section class="invites" id="invites" hidden></section>
+<section class="hpanel tasks" id="tasks" hidden></section>
+<section class="hboardsec">
+  <div class="hsechead"><h2>Boards</h2>
+    <form class="new" id="new"><input id="title" placeholder="New board title" maxlength="100" required aria-label="New board title"><button type="submit">Create board</button></form></div>
+  <div class="htoolbar" id="toolbar" hidden>
+    <input type="search" id="q" placeholder="Search boards" aria-label="Search boards">
+    <div class="hseg" id="scope" role="group" aria-label="Show"></div>
+    <select id="sort" aria-label="Sort boards"><option value="created">Oldest first</option><option value="newest">Newest first</option><option value="name">Name A\u2013Z</option><option value="todo">Most to do</option></select>
+  </div>
+  <div id="boards"></div>
+</section>
 <section class="sharedcards" id="sharedcards" hidden></section>
 <section class="progress" id="progress" hidden></section>
-<div class="boards" id="boards"></div>
-<form class="new" id="new"><input id="title" placeholder="New board title" maxlength="100" required><button type="submit">Create board</button></form>
-<p class="error" id="error"></p>
 </main>
 <script src="app.js"></script><script src="notifications.js"></script><script src="live.js"></script>
 <script>
@@ -31,6 +40,75 @@ async function loadInvites() {
       h('span', {}, h('strong', { textContent: i.inviter_email }), i.card_id ? ' shared the task ' : ' invited you to the board ', h('strong', { textContent: '\u201C' + (i.card_id ? i.card_title : i.board_title) + '\u201D' }), ' as ' + (i.role === 'viewer' ? 'a viewer (read only)' : 'an editor') + '.'),
       h('div', {}, h('button', { textContent: 'Accept', onclick: answer('accept') }), h('button', { className: 'secondary', textContent: 'Decline', onclick: answer('decline') }))));
   }
+}
+
+// ---- Small helpers: remembered view choices (never required to work), dates
+const pref = (k, d) => { try { return localStorage.getItem('home.' + k) || d; } catch { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem('home.' + k, v); } catch { /* fine */ } };
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+const dayNum = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
+const daysUntil = (due) => dayNum(due) - dayNum(today());
+function dueLabel(due) {
+  const n = daysUntil(due);
+  if (n < 0) return n === -1 ? 'Yesterday' : (-n) + ' days overdue';
+  if (n === 0) return 'Today'; if (n === 1) return 'Tomorrow';
+  return new Date(due + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+const GROUPS = [
+  { key: 'overdue', label: 'Overdue', test: (c) => c.due_date && daysUntil(c.due_date) < 0 },
+  { key: 'today', label: 'Today', test: (c) => c.due_date && daysUntil(c.due_date) === 0 },
+  { key: 'week', label: 'Next 7 days', test: (c) => c.due_date && daysUntil(c.due_date) >= 1 && daysUntil(c.due_date) <= 7 },
+  { key: 'later', label: 'Later', test: (c) => c.due_date && daysUntil(c.due_date) > 7 },
+  { key: 'nodate', label: 'No due date', test: (c) => !c.due_date },
+];
+
+// ---- My tasks: unfinished cards that are due or assigned to me, across every board
+let allTasks = [];
+const expanded = new Set();
+let taskGroup = null; // clicked summary chip
+async function loadTasks() { allTasks = await api('/boards/tasks'); renderTasks(); renderBoards(); }
+function renderTasks() {
+  const box = document.getElementById('tasks');
+  const scope = pref('taskscope', 'all');
+  const mineCount = allTasks.filter((c) => c.mine).length;
+  box.hidden = !allTasks.length && !boardData.length; box.replaceChildren();
+  if (box.hidden) return;
+  const tasks = allTasks.filter((c) => scope === 'all' || c.mine);
+  const chips = GROUPS.filter((g) => g.key !== 'nodate' || tasks.some(g.test)).map((g) => {
+    const n = tasks.filter(g.test).length;
+    return h('button', { type: 'button', className: 'hchip ' + g.key + (taskGroup === g.key ? ' on' : '') + (n ? '' : ' zero'), 'aria-pressed': String(taskGroup === g.key),
+      onclick: () => { taskGroup = taskGroup === g.key ? null : g.key; renderTasks(); } }, h('strong', { textContent: String(n) }), ' ' + g.label);
+  });
+  const seg = h('div', { className: 'hseg', role: 'group', 'aria-label': 'Which tasks' },
+    ...[['all', 'Everything I can see'], ['mine', 'Assigned to me' + (mineCount ? ' (' + mineCount + ')' : '')]].map(([k, t]) =>
+      h('button', { type: 'button', className: scope === k ? 'on' : '', textContent: t, 'aria-pressed': String(scope === k), onclick: () => { setPref('taskscope', k); renderTasks(); } })));
+  box.append(h('div', { className: 'hsechead' }, h('h2', { textContent: 'My tasks' }), seg), h('div', { className: 'hchips' }, ...chips));
+  const shown = GROUPS.filter((g) => !taskGroup || g.key === taskGroup).map((g) => ({ g, items: tasks.filter(g.test) })).filter((x) => x.items.length);
+  if (!shown.length) {
+    box.append(h('p', { className: 'hint hempty', textContent: tasks.length ? 'Nothing in this group.' : (scope === 'mine' ? 'Nothing is assigned to you right now.' : 'You\u2019re all caught up \u2014 nothing is due. Give a card a due date and it shows up here.') }));
+    return;
+  }
+  for (const { g, items } of shown) {
+    const open = expanded.has(g.key) || taskGroup === g.key; const vis = open ? items : items.slice(0, 5);
+    box.append(h('h3', { className: 'hgrp ' + g.key, textContent: g.label + ' \u00B7 ' + items.length }),
+      ...vis.map(taskRow),
+      ...(items.length > vis.length ? [h('button', { type: 'button', className: 'linkbtn hmore', textContent: 'Show ' + (items.length - vis.length) + ' more', onclick: () => { expanded.add(g.key); renderTasks(); } })] : []));
+  }
+}
+function taskRow(c) {
+  const can = c.role !== 'viewer';
+  const check = h('input', { type: 'checkbox', className: 'cardcheck', disabled: !can, title: can ? 'Mark as done' : 'View only', 'aria-label': 'Mark \u201C' + c.title + '\u201D as done' });
+  check.onchange = async () => {
+    check.disabled = true;
+    try { await api('/cards/' + c.id, { method: 'PATCH', body: { done: true } }); load(); } catch (e) { check.checked = false; check.disabled = false; show(e); }
+  };
+  const n = c.due_date ? daysUntil(c.due_date) : null;
+  return h('div', { className: 'htrow' }, check,
+    h('a', { className: 'httitle', href: '/board.html?id=' + c.board_id + '&card=' + c.id },
+      h('span', { textContent: c.title }), h('small', { textContent: c.board_title + ' \u203A ' + c.list_title })),
+    ...(c.mine ? [h('span', { className: 'htag me', textContent: 'You', title: 'Assigned to you' })] : []),
+    ...(c.priority ? [h('span', { className: 'htag pr ' + c.priority, textContent: c.priority })] : []),
+    ...(c.due_date ? [h('span', { className: 'hdue ' + (n < 0 ? 'over' : n === 0 ? 'now' : ''), textContent: dueLabel(c.due_date) })] : []));
 }
 
 // Tasks (cards) other people shared with me directly, without giving me their board.
@@ -76,19 +154,44 @@ async function loadProgress() {
   box.hidden = !boards.length; box.replaceChildren();
   if (!boards.length) return;
   const sum = (key) => boards.reduce((n, b) => n + b[key], 0);
-  box.append(h('h2', { textContent: 'Progress' }),
+  const det = h('details', { open: pref('progress', 'open') === 'open', ontoggle: () => setPref('progress', det.open ? 'open' : 'closed') });
+  det.append(h('summary', {}, h('h2', { textContent: 'Progress' })),
     h('div', { className: 'stats' },
       ring('Boards', boards.filter((b) => b.cards_total && b.cards_done === b.cards_total).length, boards.length, 'boards'),
       ring('Cards', sum('cards_done'), sum('cards_total'), 'cards'),
       ring('Checklist tasks', sum('items_done'), sum('items_total'), 'tasks')),
     h('h3', { textContent: 'Cards done on each board' }),
     ...boards.map(boardBar));
+  box.append(det);
 }
+let boardData = [], statData = {};
 async function loadBoards() {
-  const boards = await api('/boards');
+  const [boards, stats] = await Promise.all([api('/boards'), api('/boards/stats')]);
+  boardData = boards; statData = Object.fromEntries(stats.map((s) => [s.id, s]));
+  renderBoards();
+}
+const todoOf = (b) => { const s = statData[b.id]; return s ? s.cards_total - s.cards_done : 0; };
+function renderBoards() {
+  const q = document.getElementById('q').value.trim().toLowerCase(), scope = pref('boardscope', 'all'), sort = document.getElementById('sort').value;
+  document.getElementById('toolbar').hidden = boardData.length < 2;
+  const sc = document.getElementById('scope'); const hasShared = boardData.some((b) => !b.owned);
+  sc.hidden = !hasShared; sc.replaceChildren(...[['all', 'All'], ['owned', 'Mine'], ['shared', 'Shared with me']].map(([k, t]) =>
+    h('button', { type: 'button', className: (hasShared ? scope : 'all') === k ? 'on' : '', textContent: t, onclick: () => { setPref('boardscope', k); renderBoards(); } })));
+  let boards = boardData.filter((b) => (!hasShared || scope === 'all' || (scope === 'owned') === b.owned) && (!q || b.title.toLowerCase().includes(q)));
+  boards = [...boards].sort((a, b) => sort === 'name' ? a.title.localeCompare(b.title) : sort === 'newest' ? b.id - a.id : sort === 'todo' ? todoOf(b) - todoOf(a) || a.id - b.id : a.id - b.id);
   list.replaceChildren();
-  if (!boards.length) list.append(h('p', { textContent: 'No boards yet. Create your first one below.' }));
-  for (const b of boards) {
+  if (!boardData.length) { list.append(h('p', { className: 'hint hempty', textContent: 'No boards yet. Create your first one above.' })); return; }
+  if (!boards.length) { list.append(h('p', { className: 'hint hempty', textContent: 'No boards match.' })); return; }
+  const mineB = boards.filter((b) => b.owned), sharedB = boards.filter((b) => !b.owned);
+  const groups = (hasShared && scope === 'all' && mineB.length && sharedB.length) ? [['My boards', mineB], ['Shared with me', sharedB]] : [[null, boards]];
+  for (const [label, items] of groups) {
+    if (label) list.append(h('h3', { className: 'hgrp', textContent: label + ' \u00B7 ' + items.length }));
+    const grid = h('div', { className: 'boards' }); list.append(grid);
+    for (const b of items) grid.append(boardTile(b));
+  }
+}
+function boardTile(b) {
+  {
     const name = h('a', { href: '/board.html?id=' + b.id, textContent: b.title });
     if (b.owned) { // double-click the title to rename (a single click still opens the board)
       name.title = 'Double-click to rename';
@@ -121,14 +224,24 @@ async function loadBoards() {
         if (confirm('Leave "' + b.title + '"?')) { try { await api('/boards/' + b.id + '/members/' + me, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
       } }));
     }
-    list.append(h('div', { className: 'board' + (b.owned ? '' : ' shared') }, name,
+    const st = statData[b.id] || { cards_total: 0, cards_done: 0 };
+    const overdue = allTasks.filter((c) => c.board_id === b.id && c.due_date && daysUntil(c.due_date) < 0).length;
+    const fill = h('span'); fill.style.width = pctOf(st.cards_done, st.cards_total) + '%';
+    const prog = h('span', { className: 'htprog', title: st.cards_done + ' of ' + st.cards_total + ' cards done' },
+      h('small', { textContent: st.cards_total ? (st.cards_total - st.cards_done) + ' to do \u00B7 ' + st.cards_done + ' done' : 'No cards yet' }),
+      ...(overdue ? [h('small', { className: 'overdue', textContent: overdue + ' overdue' })] : []),
+      h('span', { className: 'htbar' }, fill));
+    return h('div', { className: 'board' + (b.owned ? '' : ' shared') }, name,
       ...(b.owned ? [] : [h('small', { className: 'owner', textContent: 'Shared by ' + b.owner_email + ' \u00B7 you are ' + (b.role === 'viewer' ? 'a viewer' : 'an editor') })]),
-      h('small', { className: 'meta', textContent: '\u{1F465} ' + meta }), actions));
+      prog, h('small', { className: 'meta', textContent: '\u{1F465} ' + meta }), actions);
   }
 }
 
 let me = null;
-function load() { err.textContent = ''; return Promise.all([loadInvites(), loadBoards(), loadSharedCards(), loadProgress()]).catch(show); }
+function load() { err.textContent = ''; return Promise.all([loadInvites(), loadBoards().then(loadTasks), loadSharedCards(), loadProgress()]).catch(show); }
+document.getElementById('q').addEventListener('input', renderBoards);
+const sortEl = document.getElementById('sort'); sortEl.value = pref('boardsort', 'created');
+sortEl.addEventListener('change', () => { setPref('boardsort', sortEl.value); renderBoards(); });
 
 document.getElementById('new').addEventListener('submit', async (e) => {
   e.preventDefault(); err.textContent = '';
@@ -138,6 +251,8 @@ document.getElementById('logout').onclick = () => { localStorage.removeItem('tok
 let staleList = false;
 function refreshList() { if (document.querySelector('input.inline-edit')) { staleList = true; return; } staleList = false; load(); }
 document.addEventListener('focusout', () => setTimeout(() => staleList && refreshList(), 300));
-showGreeting().then((u) => { me = u.id; }).then(load).then(() => liveConnect({ onRefresh: refreshList, onReconnect: refreshList })).catch(show);
+// coming back to this tab after working on a board: update the tasks and progress
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) refreshList(); });
+showGreeting().then((u) => { me = u.id; }).then(load).then(() => liveConnect({ onRefresh: refreshList, onReconnect: refreshList, onNotify: refreshList })).catch(show);
 </script>
 </body></html>

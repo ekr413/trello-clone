@@ -31,7 +31,7 @@ function liveConnect(opts) {
         opened = true;
       } else if (m.type === 'changed') { if (m.origin !== CLIENT_ID) later('change', opts.onChange, m); }
       else if (m.type === 'refresh') { if (m.origin !== CLIENT_ID) later('refresh', opts.onRefresh, m); }
-      else if (m.type === 'notify') { if (typeof bellRefresh === 'function') bellRefresh(true); }
+      else if (m.type === 'notify') { if (typeof bellRefresh === 'function') bellRefresh(true); if (opts.onNotify) opts.onNotify(); }
       else if (m.type === 'denied') { if (opts.onDenied) opts.onDenied(m); }
     };
     ws.onclose = (e) => {

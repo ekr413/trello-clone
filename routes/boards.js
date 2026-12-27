@@ -33,6 +33,20 @@ router.get('/stats', (req, res) => {
      WHERE ${access('b.id')} GROUP BY b.id ORDER BY b.id`).all(req.user.id, req.user.id));
 });
 
+// Unfinished cards across every board I can open that have a due date or are assigned to me (the home page "My tasks").
+router.get('/tasks', (req, res) => {
+  const rows = db.prepare(
+    `SELECT c.id, c.title, c.due_date, c.priority, b.id AS board_id, b.title AS board_title, l.title AS list_title,
+       EXISTS (SELECT 1 FROM card_assignees a WHERE a.card_id = c.id AND a.user_id = ?) AS mine,
+       CASE WHEN b.user_id = ? THEN 'owner' ELSE (SELECT m2.role FROM board_members m2 WHERE m2.board_id = b.id AND m2.user_id = ?) END AS role
+     FROM cards c JOIN lists l ON l.id = c.list_id JOIN boards b ON b.id = l.board_id
+     WHERE c.done = 0 AND ${access('b.id')}
+       AND (c.due_date IS NOT NULL OR EXISTS (SELECT 1 FROM card_assignees a2 WHERE a2.card_id = c.id AND a2.user_id = ?))
+     ORDER BY c.due_date IS NULL, c.due_date, CASE c.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, c.id LIMIT 300`)
+    .all(req.user.id, req.user.id, req.user.id, req.user.id, req.user.id, req.user.id);
+  res.json(rows.map((r) => ({ ...r, mine: !!r.mine })));
+});
+
 // Owner or member: may view and edit lists and cards.
 const owns = (req) => db.prepare(`SELECT 1 FROM boards WHERE id = ? AND ${access('id')}`).get(req.params.id, req.user.id, req.user.id);
 // Owner only: rename, delete, invite, remove others.
