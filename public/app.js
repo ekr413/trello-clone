@@ -23,7 +23,10 @@ function authForm(path) {
     try {
       const { token } = await api(path, { method: 'POST', body: { email: form.email.value, password: form.password.value } });
       localStorage.setItem('token', token);
-      location.href = '/boards.html';
+      // Land straight on a board: the first existing one, or a new default board.
+      const boards = await api('/boards');
+      const board = boards[0] || await api('/boards', { method: 'POST', body: { title: 'My first board' } });
+      location.href = '/board.html?id=' + board.id;
     } catch (ex) { err.textContent = ex.message; }
   });
 }
