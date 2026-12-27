@@ -1,6 +1,6 @@
 # Trello Clone
 
-Basic Trello-style app. Email/password signup and login, multiple private boards per user, and add/rename/delete lists on each board.
+Basic Trello-style app. Email/password signup and login, multiple private boards per user, and add/rename/delete lists on each board, and add/edit/delete cards in each list.
 
 ## Run
 ```

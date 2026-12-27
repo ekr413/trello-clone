@@ -13,7 +13,7 @@ const host = document.getElementById('lists'), err = document.getElementById('er
 const show = (e) => (err.textContent = e.message);
 
 async function load() {
-  const lists = await api('/boards/' + id + '/lists');
+  const [lists, cards] = await Promise.all([api('/boards/' + id + '/lists'), api('/boards/' + id + '/cards')]);
   host.replaceChildren();
   for (const l of lists) {
     const el = document.createElement('div'); el.className = 'list';
@@ -28,7 +28,35 @@ async function load() {
     del.onclick = async () => {
       if (confirm('Delete list "' + l.title + '"?')) { try { await api('/lists/' + l.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
     };
-    actions.append(rename, del); el.append(name, actions); host.append(el);
+    actions.append(rename, del); el.append(name, actions);
+    for (const c of cards.filter((c) => c.list_id === l.id)) {
+      const ce = document.createElement('div'); ce.className = 'cardbox';
+      const ct = document.createElement('span'); ct.textContent = c.title;
+      ce.append(ct);
+      if (c.description) { const d = document.createElement('small'); d.textContent = c.description; ce.append(d); }
+      const ca = document.createElement('div');
+      const edit = document.createElement('button'); edit.className = 'secondary'; edit.textContent = 'Edit';
+      edit.onclick = async () => {
+        const t = prompt('Card title', c.title);
+        if (!t || !t.trim()) return;
+        const d = prompt('Description (optional)', c.description);
+        try { await api('/cards/' + c.id, { method: 'PATCH', body: { title: t, description: d === null ? c.description : d } }); load(); } catch (e) { show(e); }
+      };
+      const cdel = document.createElement('button'); cdel.className = 'danger'; cdel.textContent = 'Delete';
+      cdel.onclick = async () => {
+        if (confirm('Delete card "' + c.title + '"?')) { try { await api('/cards/' + c.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
+      };
+      ca.append(edit, cdel); ce.append(ca); el.append(ce);
+    }
+    const cform = document.createElement('form'); cform.className = 'addcard';
+    const cin = document.createElement('input'); cin.placeholder = 'Add a card'; cin.maxLength = 200; cin.required = true;
+    const cbtn = document.createElement('button'); cbtn.textContent = 'Add';
+    cform.append(cin, cbtn);
+    cform.onsubmit = async (e) => {
+      e.preventDefault(); err.textContent = '';
+      try { await api('/lists/' + l.id + '/cards', { method: 'POST', body: { title: cin.value } }); load(); } catch (ex) { show(ex); }
+    };
+    el.append(cform); host.append(el);
   }
   const form = document.createElement('form'); form.className = 'addlist';
   const input = document.createElement('input'); input.placeholder = 'Add a list'; input.maxLength = 100; input.required = true;

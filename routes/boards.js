@@ -23,6 +23,13 @@ router.get('/:id/lists', (req, res) => {
   res.json(db.prepare('SELECT id, title, position FROM lists WHERE board_id = ? ORDER BY position, id').all(req.params.id));
 });
 
+router.get('/:id/cards', (req, res) => {
+  if (!owns(req)) return res.status(404).json({ error: 'Not found' });
+  res.json(db.prepare(
+    `SELECT c.id, c.list_id, c.title, c.description, c.position FROM cards c
+     JOIN lists l ON l.id = c.list_id WHERE l.board_id = ? ORDER BY c.position, c.id`).all(req.params.id));
+});
+
 router.post('/:id/lists', (req, res) => {
   const t = title(req.body.title);
   if (!t) return res.status(400).json({ error: 'Title is required (max 100 characters).' });
