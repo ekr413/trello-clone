@@ -5,7 +5,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
-const { access } = require('../access');
+const { access, roleForCard, blocked } = require('../access');
 const own = `id = ? AND list_id IN (SELECT l.id FROM lists l WHERE ${access('l.board_id')})`;
 const PRIORITIES = ['low', 'medium', 'high'];
 const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, priority, position FROM cards WHERE ${own}`)
@@ -28,6 +28,7 @@ router.get('/:id', (req, res) => {
 });
 
 router.patch('/:id', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
   let { title, description, due_date, priority } = req.body;
@@ -50,6 +51,7 @@ router.patch('/:id', (req, res) => {
 });
 
 router.post('/:id/labels', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
@@ -60,6 +62,7 @@ router.post('/:id/labels', (req, res) => {
 });
 
 router.post('/:id/items', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
   const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
@@ -71,6 +74,7 @@ router.post('/:id/items', (req, res) => {
 
 // Move a card to a list (same board) at a 0-based index and save the order of both lists.
 router.patch('/:id/move', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
   const listId = Number(req.body.list_id);
   let index = Number(req.body.index);
   if (!Number.isInteger(listId) || !Number.isInteger(index) || index < 0)
@@ -96,6 +100,7 @@ router.patch('/:id/move', (req, res) => {
 });
 
 router.delete('/:id', (req, res) => {
+  if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
   const r = db.prepare(`DELETE FROM cards WHERE ${own}`).run(req.params.id, req.user.id, req.user.id);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();

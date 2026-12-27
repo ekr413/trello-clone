@@ -270,3 +270,6 @@ header .settings-btn { margin-right: 8px; white-space: nowrap; }
 .board .meta { color: var(--muted); font-size: .8rem; margin-top: -6px; }
 .board .owner + .meta { margin-top: -10px; }
 .board.shared .owner { margin-top: -6px; }
+
+.tag#role-tag{margin-left:6px}
+.dialog select:disabled,.dialog input:disabled,.dialog textarea:disabled{opacity:.75;cursor:not-allowed}

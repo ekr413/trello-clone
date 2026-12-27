@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Board</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"></head>
 <body>
-<header><div><a href="boards.html">&larr; Boards</a> &nbsp; <strong id="name"></strong> &nbsp; <button class="secondary" id="members">Members</button> <a id="inv" href="boards.html" hidden></a></div><div><span id="who"></span><button class="secondary" id="logout">Log out</button></div></header>
+<header><div><a href="boards.html">&larr; Boards</a> &nbsp; <strong id="name"></strong> &nbsp; <button class="secondary" id="members">Members</button> <span class="tag" id="role-tag" hidden></span> <a id="inv" href="boards.html" hidden></a></div><div><span id="who"></span><button class="secondary" id="logout">Log out</button></div></header>
 <p class="error" id="error" style="padding:0 24px"></p>
 <div class="lists" id="lists"></div>
 <div class="overlay" id="modal" hidden></div>
@@ -13,6 +13,7 @@ const id = new URLSearchParams(location.search).get('id');
 const host = document.getElementById('lists'), err = document.getElementById('error');
 const show = (e) => (err.textContent = e.message);
 let dragging = null;
+let canEdit = true; // false for viewers: the page is read-only (the server enforces this too)
 
 const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -35,7 +36,7 @@ async function openCard(cardId) {
   const save = (fields) => { pending = pending.then(() => api('/cards/' + cardId, { method: 'PATCH', body: fields })).catch(fail); };
   const act = async (fn) => { msg.textContent = ''; try { await pending; await fn(); openCard(cardId); } catch (e) { fail(e); } };
 
-  const title = h('input', { className: 'big', value: card.title, maxLength: 200 });
+  const title = h('input', { className: 'big', value: card.title, maxLength: 200, disabled: !canEdit });
   title.onchange = () => { if (title.value.trim()) save({ title: title.value }); else title.value = card.title; };
 
   const labelName = h('input', { placeholder: 'New label', maxLength: 30, required: true });
@@ -43,25 +44,25 @@ async function openCard(cardId) {
   const labelForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/labels', { method: 'POST', body: { name: labelName.value, color: labelColor.value } })); } },
     labelName, labelColor, h('button', { textContent: 'Add label' }));
   const labels = h('div', { className: 'labels' }, ...card.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color }, k.name + ' ',
-    h('button', { className: 'x', textContent: '\u00D7', title: 'Remove label', onclick: () => act(() => api('/labels/' + k.id, { method: 'DELETE' })) }))));
+    ...(!canEdit ? [] : [h('button', { className: 'x', textContent: '\u00D7', title: 'Remove label', onclick: () => act(() => api('/labels/' + k.id, { method: 'DELETE' })) })]))));
 
-  const priority = h('select', { onchange: () => save({ priority: priority.value }) },
+  const priority = h('select', { disabled: !canEdit, onchange: () => save({ priority: priority.value }) },
     h('option', { value: '', textContent: 'None' }), h('option', { value: 'low', textContent: 'Low' }),
     h('option', { value: 'medium', textContent: 'Medium' }), h('option', { value: 'high', textContent: 'High' }));
   priority.value = card.priority || '';
 
-  const due = h('input', { type: 'date', value: card.due_date || '' });
+  const due = h('input', { type: 'date', value: card.due_date || '', disabled: !canEdit });
   due.onchange = () => save({ due_date: due.value });
   const clearDue = h('button', { className: 'secondary', type: 'button', textContent: 'Clear', onclick: () => { due.value = ''; save({ due_date: '' }); } });
 
-  const desc = h('textarea', { rows: 4, value: card.description, placeholder: 'Add a more detailed description...', maxLength: 5000 });
+  const desc = h('textarea', { disabled: !canEdit, rows: 4, value: card.description, placeholder: 'Add a more detailed description...', maxLength: 5000 });
   desc.onchange = () => save({ description: desc.value });
 
   const done = card.items.filter((i) => i.done).length;
   const items = card.items.map((i) => {
-    const box = h('input', { type: 'checkbox', checked: i.done, onchange: (e) => act(() => api('/items/' + i.id, { method: 'PATCH', body: { done: e.target.checked } })) });
+    const box = h('input', { type: 'checkbox', checked: i.done, disabled: !canEdit, onchange: (e) => act(() => api('/items/' + i.id, { method: 'PATCH', body: { done: e.target.checked } })) });
     return h('div', { className: 'item' + (i.done ? ' done' : '') }, box, h('span', { textContent: i.text }),
-      h('button', { className: 'x', textContent: '\u00D7', title: 'Delete item', onclick: () => act(() => api('/items/' + i.id, { method: 'DELETE' })) }));
+      ...(canEdit ? [h('button', { className: 'x', textContent: '\u00D7', title: 'Delete item', onclick: () => act(() => api('/items/' + i.id, { method: 'DELETE' })) })] : []));
   });
   const itemText = h('input', { placeholder: 'Add a checklist item', maxLength: 200, required: true });
   const itemForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/items', { method: 'POST', body: { text: itemText.value } })); } },
@@ -70,12 +71,13 @@ async function openCard(cardId) {
 
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, title, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
-    h('h3', { textContent: 'Labels' }), labels, labelForm,
+    ...(canEdit ? [] : [h('p', { className: 'hint', textContent: 'You have view-only access to this board.' })]),
+    h('h3', { textContent: 'Labels' }), labels, ...(canEdit ? [labelForm] : []),
     h('h3', { textContent: 'Priority' }), h('div', { className: 'row' }, priority),
-    h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, clearDue),
+    h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, ...(canEdit ? [clearDue] : [])),
     h('h3', { textContent: 'Description' }), desc,
     h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
-    ...(card.items.length ? [bar] : []), ...items, itemForm, msg));
+    ...(card.items.length ? [bar] : []), ...items, ...(canEdit ? [itemForm] : []), msg));
 }
 
 async function load() {
@@ -110,10 +112,11 @@ async function load() {
     del.onclick = async () => {
       if (confirm('Delete list "' + l.title + '"?')) { try { await api('/lists/' + l.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
     };
-    actions.append(rename, del); el.append(name, actions);
+    if (canEdit) actions.append(rename, del);
+    el.append(name, actions);
     for (const c of cards.filter((c) => c.list_id === l.id)) {
       const ce = document.createElement('div'); ce.className = 'cardbox';
-      ce.draggable = true; ce.dataset.id = c.id;
+      ce.draggable = canEdit; ce.dataset.id = c.id;
       ce.ondragstart = (e) => { dragging = c.id; e.dataTransfer.setData('text/plain', String(c.id)); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => ce.classList.add('dragging'), 0); };
       ce.ondragend = () => { dragging = null; ce.classList.remove('dragging'); };
       if (c.labels.length) ce.append(h('div', { className: 'labels' }, ...c.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color, textContent: k.name, title: k.name }))));
@@ -132,7 +135,8 @@ async function load() {
       cdel.onclick = async () => {
         if (confirm('Delete card "' + c.title + '"?')) { try { await api('/cards/' + c.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
       };
-      ca.append(edit, cdel); ce.append(ca); el.append(ce);
+      edit.textContent = canEdit ? 'Details' : 'View';
+      ca.append(edit, ...(canEdit ? [cdel] : [])); ce.append(ca); el.append(ce);
     }
     const cform = document.createElement('form'); cform.className = 'addcard';
     const cin = document.createElement('input'); cin.placeholder = 'Add a card'; cin.maxLength = 200; cin.required = true;
@@ -142,7 +146,8 @@ async function load() {
       e.preventDefault(); err.textContent = '';
       try { await api('/lists/' + l.id + '/cards', { method: 'POST', body: { title: cin.value } }); load(); } catch (ex) { show(ex); }
     };
-    el.append(cform); host.append(el);
+    if (canEdit) el.append(cform);
+    host.append(el);
   }
   const form = document.createElement('form'); form.className = 'addlist';
   const input = document.createElement('input'); input.placeholder = 'Add a list'; input.maxLength = 100; input.required = true;
@@ -152,7 +157,7 @@ async function load() {
     e.preventDefault(); err.textContent = '';
     try { await api('/boards/' + id + '/lists', { method: 'POST', body: { title: input.value } }); load(); } catch (ex) { show(ex); }
   };
-  host.append(form);
+  if (canEdit) host.append(form);
 }
 document.getElementById('logout').onclick = () => { localStorage.removeItem('token'); location.href = '/login.html'; };
 document.getElementById('members').onclick = () => openMembers(id, load);
@@ -163,7 +168,9 @@ api('/invitations').then((list) => {
   const a = document.getElementById('inv');
   a.textContent = '\u2709 ' + list.length + (list.length === 1 ? ' invitation' : ' invitations'); a.hidden = false;
 }).catch(() => {});
-api('/boards/' + id).then((b) => { document.getElementById('name').textContent = b.title; document.title = b.title; return load(); })
+api('/boards/' + id).then((b) => { document.getElementById('name').textContent = b.title; document.title = b.title;
+  canEdit = b.role !== 'viewer';
+  if (!canEdit) { const t = document.getElementById('role-tag'); t.textContent = 'View only'; t.hidden = false; } return load(); })
   .catch((e) => { show(e); });
 </script>
 </body></html>

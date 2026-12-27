@@ -72,11 +72,15 @@ async function openMembers(boardId, onClose) {
   };
 
   const row = (email, tag, ...buttons) => h('div', { className: 'person' },
-    h('span', { className: 'who', textContent: email }), h('span', { className: 'tag', textContent: tag }), ...buttons);
+    h('span', { className: 'who', textContent: email }), ...(tag ? [h('span', { className: 'tag', textContent: tag })] : []), ...buttons);
   const people = [row(m.owner.email, m.owner.id === m.you ? 'Owner (you)' : 'Owner')];
   for (const u of m.members) {
     const mine = u.id === m.you;
-    people.push(row(u.email, mine ? 'Member (you)' : 'Member', (m.owned || mine)
+    const roleName = u.role === 'viewer' ? 'Viewer' : 'Editor';
+    const roleCtl = m.owned ? h('select', { title: 'Change role', onchange: (e) => act(() => api('/boards/' + boardId + '/members/' + u.id, { method: 'PATCH', body: { role: e.target.value } })) },
+      h('option', { value: 'editor', textContent: 'Editor' }), h('option', { value: 'viewer', textContent: 'Viewer' })) : null;
+    if (roleCtl) roleCtl.value = u.role;
+    people.push(row(u.email, roleCtl ? '' : roleName + (mine ? ' (you)' : ''), ...(roleCtl ? [roleCtl] : []), (m.owned || mine)
       ? h('button', {
         className: 'danger', textContent: mine ? 'Leave' : 'Remove',
         onclick: async () => {
@@ -87,12 +91,13 @@ async function openMembers(boardId, onClose) {
       }) : ''));
   }
   for (const i of m.invites) {
-    people.push(row(i.email, 'Invited', h('button', { className: 'secondary', textContent: 'Cancel', onclick: () => act(() => api('/boards/' + boardId + '/invites/' + i.id, { method: 'DELETE' })) })));
+    people.push(row(i.email, 'Invited as ' + (i.role === 'viewer' ? 'viewer' : 'editor'), h('button', { className: 'secondary', textContent: 'Cancel', onclick: () => act(() => api('/boards/' + boardId + '/invites/' + i.id, { method: 'DELETE' })) })));
   }
 
   const email = h('input', { type: 'email', placeholder: 'Email of a registered user', required: true, maxLength: 200 });
-  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/boards/' + boardId + '/invites', { method: 'POST', body: { email: email.value } })); } },
-    email, h('button', { textContent: 'Invite' }));
+  const roleSel = h('select', { title: 'Role' }, h('option', { value: 'editor', textContent: 'Editor (can edit)' }), h('option', { value: 'viewer', textContent: 'Viewer (read only)' }));
+  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/boards/' + boardId + '/invites', { method: 'POST', body: { email: email.value, role: roleSel.value } })); } },
+    email, roleSel, h('button', { textContent: 'Invite' }));
 
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, h('h2', { className: 'dlg-title', textContent: 'Board members' }), h('button', { className: 'secondary', textContent: 'Close', onclick: close })),

@@ -7,19 +7,19 @@ router.use(requireAuth);
 
 router.get('/', (req, res) => {
   res.json(db.prepare(
-    `SELECT i.id, i.board_id, b.title AS board_title, u.email AS inviter_email, i.created_at
+    `SELECT i.id, i.board_id, i.role, b.title AS board_title, u.email AS inviter_email, i.created_at
      FROM invitations i JOIN boards b ON b.id = i.board_id JOIN users u ON u.id = i.inviter_id
      WHERE i.invitee_id = ? AND i.status = 'pending' ORDER BY i.id DESC`).all(req.user.id));
 });
 
 function answer(status) {
   return (req, res) => {
-    const inv = db.prepare('SELECT id, board_id, status FROM invitations WHERE id = ? AND invitee_id = ?').get(req.params.id, req.user.id);
+    const inv = db.prepare('SELECT id, board_id, status, role FROM invitations WHERE id = ? AND invitee_id = ?').get(req.params.id, req.user.id);
     if (!inv) return res.status(404).json({ error: 'Not found' });
     if (inv.status !== 'pending') return res.status(409).json({ error: 'You already answered this invitation.' });
     db.transaction(() => {
       db.prepare('UPDATE invitations SET status = ? WHERE id = ?').run(status, inv.id);
-      if (status === 'accepted') db.prepare('INSERT OR IGNORE INTO board_members (board_id, user_id) VALUES (?, ?)').run(inv.board_id, req.user.id);
+      if (status === 'accepted') db.prepare('INSERT OR IGNORE INTO board_members (board_id, user_id, role) VALUES (?, ?, ?)').run(inv.board_id, req.user.id, inv.role);
     })();
     res.json({ id: inv.id, status, board_id: inv.board_id });
   };

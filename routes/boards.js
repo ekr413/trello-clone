@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { access } = require('../access');
+const { access, ROLES, roleForBoard, blocked } = require('../access');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -11,9 +11,11 @@ const title = (t) => (typeof t === 'string' && t.trim() && t.trim().length <= 10
 router.get('/', (req, res) => {
   const rows = db.prepare(
     `SELECT b.id, b.title, b.created_at, b.user_id = ? AS owned, u.email AS owner_email,
+       CASE WHEN b.user_id = ? THEN 'owner' ELSE (SELECT m2.role FROM board_members m2 WHERE m2.board_id = b.id AND m2.user_id = ?) END AS role,
        (SELECT COUNT(*) FROM board_members m WHERE m.board_id = b.id) AS member_count,
        (SELECT COUNT(*) FROM invitations i WHERE i.board_id = b.id AND i.status = 'pending' AND b.user_id = ?) AS pending_count
-     FROM boards b JOIN users u ON u.id = b.user_id WHERE ${access('b.id')} ORDER BY b.id`).all(req.user.id, req.user.id, req.user.id, req.user.id);
+     FROM boards b JOIN users u ON u.id = b.user_id WHERE ${access('b.id')} ORDER BY b.id`)
+    .all(req.user.id, req.user.id, req.user.id, req.user.id, req.user.id, req.user.id);
   res.json(rows.map((r) => ({ ...r, owned: !!r.owned })));
 });
 
@@ -26,7 +28,7 @@ router.get('/:id', (req, res) => {
   const b = db.prepare(`SELECT id, title, user_id = ? AS owned FROM boards WHERE id = ? AND ${access('id')}`)
     .get(req.user.id, req.params.id, req.user.id, req.user.id);
   if (!b) return res.status(404).json({ error: 'Not found' });
-  res.json({ ...b, owned: !!b.owned });
+  res.json({ ...b, owned: !!b.owned, role: roleForBoard(b.id, req.user.id) });
 });
 
 router.get('/:id/members', (req, res) => {
@@ -36,11 +38,11 @@ router.get('/:id/members', (req, res) => {
   if (!b) return res.status(404).json({ error: 'Not found' });
   const owned = b.owner_id === req.user.id;
   const members = db.prepare(
-    'SELECT u.id, u.email FROM board_members m JOIN users u ON u.id = m.user_id WHERE m.board_id = ? ORDER BY u.email').all(req.params.id);
+    'SELECT u.id, u.email, m.role FROM board_members m JOIN users u ON u.id = m.user_id WHERE m.board_id = ? ORDER BY u.email').all(req.params.id);
   const invites = owned ? db.prepare(
-    `SELECT i.id, u.email FROM invitations i JOIN users u ON u.id = i.invitee_id
+    `SELECT i.id, u.email, i.role FROM invitations i JOIN users u ON u.id = i.invitee_id
      WHERE i.board_id = ? AND i.status = 'pending' ORDER BY i.id`).all(req.params.id) : [];
-  res.json({ owner: { id: b.owner_id, email: b.owner_email }, members, invites, you: req.user.id, owned });
+  res.json({ owner: { id: b.owner_id, email: b.owner_email }, members, invites, you: req.user.id, owned, role: roleForBoard(req.params.id, req.user.id) });
 });
 
 // Invite a registered user, by email, to share this board. They answer from the app (Accept / Decline).
@@ -48,6 +50,8 @@ router.post('/:id/invites', (req, res) => {
   if (!isOwner(req)) return res.status(404).json({ error: 'Not found' });
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!email) return res.status(400).json({ error: 'Enter an email address.' });
+  const role = req.body.role === undefined ? 'editor' : req.body.role;
+  if (!ROLES.includes(role)) return res.status(400).json({ error: 'Role must be editor or viewer.' });
   const user = db.prepare('SELECT id, email FROM users WHERE email = ?').get(email);
   if (!user) return res.status(404).json({ error: 'No registered user has that email.' });
   if (user.id === req.user.id) return res.status(400).json({ error: "You can't invite yourself." });
@@ -55,9 +59,18 @@ router.post('/:id/invites', (req, res) => {
     return res.status(409).json({ error: 'That person is already a member.' });
   if (db.prepare("SELECT 1 FROM invitations WHERE board_id = ? AND invitee_id = ? AND status = 'pending'").get(req.params.id, user.id))
     return res.status(409).json({ error: 'That person already has a pending invitation.' });
-  const id = db.prepare('INSERT INTO invitations (board_id, inviter_id, invitee_id) VALUES (?, ?, ?)')
-    .run(req.params.id, req.user.id, user.id).lastInsertRowid;
-  res.status(201).json({ id, email: user.email });
+  const id = db.prepare('INSERT INTO invitations (board_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?)')
+    .run(req.params.id, req.user.id, user.id, role).lastInsertRowid;
+  res.status(201).json({ id, email: user.email, role });
+});
+
+// The owner can change a member's role (editor <-> viewer).
+router.patch('/:id/members/:userId', (req, res) => {
+  if (!isOwner(req)) return res.status(404).json({ error: 'Not found' });
+  if (!ROLES.includes(req.body.role)) return res.status(400).json({ error: 'Role must be editor or viewer.' });
+  const r = db.prepare('UPDATE board_members SET role = ? WHERE board_id = ? AND user_id = ?').run(req.body.role, req.params.id, Number(req.params.userId));
+  if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  res.json({ user_id: Number(req.params.userId), role: req.body.role });
 });
 
 router.delete('/:id/invites/:inviteId', (req, res) => {
@@ -98,7 +111,7 @@ router.get('/:id/cards', (req, res) => {
 router.post('/:id/lists', (req, res) => {
   const t = title(req.body.title);
   if (!t) return res.status(400).json({ error: 'Title is required (max 100 characters).' });
-  if (!owns(req)) return res.status(404).json({ error: 'Not found' });
+  if (blocked(res, roleForBoard(req.params.id, req.user.id))) return;
   const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM lists WHERE board_id = ?').get(req.params.id).p;
   const id = db.prepare('INSERT INTO lists (board_id, title, position) VALUES (?, ?, ?)').run(req.params.id, t, pos).lastInsertRowid;
   res.status(201).json({ id, title: t, position: pos });

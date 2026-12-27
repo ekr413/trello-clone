@@ -26,7 +26,7 @@ async function loadInvites() {
       try { await api('/invitations/' + i.id + '/' + action, { method: 'POST' }); load(); } catch (e) { show(e); }
     };
     box.append(h('div', { className: 'invite' },
-      h('span', {}, h('strong', { textContent: i.inviter_email }), ' invited you to the board ', h('strong', { textContent: '\u201C' + i.board_title + '\u201D' })),
+      h('span', {}, h('strong', { textContent: i.inviter_email }), ' invited you to the board ', h('strong', { textContent: '\u201C' + i.board_title + '\u201D' }), ' as ' + (i.role === 'viewer' ? 'a viewer (read only)' : 'an editor') + '.'),
       h('div', {}, h('button', { textContent: 'Accept', onclick: answer('accept') }), h('button', { className: 'secondary', textContent: 'Decline', onclick: answer('decline') }))));
   }
 }
@@ -62,7 +62,7 @@ async function loadBoards() {
       } }));
     }
     list.append(h('div', { className: 'board' + (b.owned ? '' : ' shared') }, name,
-      ...(b.owned ? [] : [h('small', { className: 'owner', textContent: 'Shared by ' + b.owner_email })]),
+      ...(b.owned ? [] : [h('small', { className: 'owner', textContent: 'Shared by ' + b.owner_email + ' \u00B7 you are ' + (b.role === 'viewer' ? 'a viewer' : 'an editor') })]),
       h('small', { className: 'meta', textContent: '\u{1F465} ' + meta }), actions));
   }
 }

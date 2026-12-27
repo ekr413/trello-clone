@@ -60,6 +60,13 @@ CREATE TABLE IF NOT EXISTS checklist_items (
 if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'due_date')) {
   db.exec('ALTER TABLE cards ADD COLUMN due_date TEXT');
 }
+// Roles: existing members become editors (what they could already do); new ones pick editor or viewer.
+if (!db.prepare('PRAGMA table_info(board_members)').all().some((c) => c.name === 'role')) {
+  db.exec("ALTER TABLE board_members ADD COLUMN role TEXT NOT NULL DEFAULT 'editor'");
+}
+if (!db.prepare('PRAGMA table_info(invitations)').all().some((c) => c.name === 'role')) {
+  db.exec("ALTER TABLE invitations ADD COLUMN role TEXT NOT NULL DEFAULT 'editor'");
+}
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'name')) {
   db.exec('ALTER TABLE users ADD COLUMN name TEXT');
 }

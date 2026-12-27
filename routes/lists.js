@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { access } = require('../access');
+const { access, roleForList, blocked } = require('../access');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -9,6 +9,7 @@ router.use(requireAuth);
 const own = `id = ? AND ${access('board_id')}`;
 
 router.patch('/:id', (req, res) => {
+  if (blocked(res, roleForList(req.params.id, req.user.id))) return;
   const t = typeof req.body.title === 'string' ? req.body.title.trim() : '';
   if (!t || t.length > 100) return res.status(400).json({ error: 'Title is required (max 100 characters).' });
   const r = db.prepare(`UPDATE lists SET title = ? WHERE ${own}`).run(t, req.params.id, req.user.id, req.user.id);
@@ -17,6 +18,7 @@ router.patch('/:id', (req, res) => {
 });
 
 router.post('/:id/cards', (req, res) => {
+  if (blocked(res, roleForList(req.params.id, req.user.id))) return;
   const t = typeof req.body.title === 'string' ? req.body.title.trim() : '';
   if (!t || t.length > 200) return res.status(400).json({ error: 'Title is required (max 200 characters).' });
   if (!db.prepare(`SELECT 1 FROM lists WHERE ${own}`).get(req.params.id, req.user.id, req.user.id))
@@ -27,6 +29,7 @@ router.post('/:id/cards', (req, res) => {
 });
 
 router.delete('/:id', (req, res) => {
+  if (blocked(res, roleForList(req.params.id, req.user.id))) return;
   const r = db.prepare(`DELETE FROM lists WHERE ${own}`).run(req.params.id, req.user.id, req.user.id);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
