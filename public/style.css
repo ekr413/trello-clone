@@ -431,3 +431,4 @@ main{max-width:1040px}
 .htoolbar input[type=search] { width: auto; }
 .htoolbar select { width: auto; }
 .hseg button { width: auto; }
+.badge.doing{background:var(--primary);color:#fff}
