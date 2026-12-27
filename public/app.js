@@ -7,14 +7,26 @@ async function api(path, options = {}) {
   });
   if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/signup')) {
     localStorage.removeItem('token');
-    location.href = '/login.html';
+    goToLogin();
     throw new Error('Unauthorized');
   }
   const data = res.status === 204 ? null : await res.json();
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
+// Send the person to log in, remembering the board/card link they were trying to open.
+function goToLogin() {
+  const back = location.pathname === '/board.html' ? '?next=' + encodeURIComponent(location.pathname + location.search) : '';
+  location.href = '/login.html' + back;
+}
+// Only plain links to a board (optionally a card) are honoured after login, never other addresses.
+function nextLink() {
+  const n = new URLSearchParams(location.search).get('next');
+  return n && /^\/board\.html\?id=\d+(&card=\d+)?$/.test(n) ? n : null;
+}
 function authForm(path) {
+  const next = nextLink();
+  if (next) for (const a of document.querySelectorAll('a[href="login.html"], a[href="signup.html"]')) a.search = '?next=' + encodeURIComponent(next);
   const form = document.getElementById('form');
   const err = document.getElementById('error');
   form.addEventListener('submit', async (e) => {
@@ -26,6 +38,7 @@ function authForm(path) {
       if (nameField) body.name = nameField.value;
       const { token } = await api(path, { method: 'POST', body });
       localStorage.setItem('token', token);
+      if (next) { location.href = next; return; }
       // Land straight on a board: the first existing one, or a new default board.
       const boards = await api('/boards');
       const board = boards.find((b) => b.owned) || boards[0] || await api('/boards', { method: 'POST', body: { title: 'My first board' } });

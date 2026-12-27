@@ -8,7 +8,7 @@ A small Trello-style board app. Node, Express, SQLite and plain HTML/CSS/JavaScr
 - **Boards:** create, rename and delete as many boards as you like. Boards are private to you.
 - **Sharing:** invite a registered user to a board by email (the Share button on each board tile, or Members inside a board). They see the invitation in the app and can **Accept** or **Decline**. Roles: **Owner** (everything), **Editor** (edit lists and cards) and **Viewer** (read only), chosen when inviting and changeable by the owner; enforced on the server. Only the owner can rename, delete, invite or change roles. Members can leave, and the owner can remove them.
 - **Lists and cards:** add, rename and delete lists (double-click a board, list or card title to rename it in place); add, edit and delete cards; drag cards to reorder them or move them between lists (the order is saved).
-- **Card details:** priority (low, medium, high), description, due date, labels and a checklist.
+- **Card details:** priority (low, medium, high), description, due date, labels and a checklist. **Copy link** gives a link to the card that anyone on the board can open (they are asked to log in first).
 - **Settings (⚙):** theme (system, light, dark), board layout (columns, grid, rows), list width, density, text size, card buttons, accent color and background. Saved in your browser.
 
 ## Run

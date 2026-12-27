@@ -8,7 +8,7 @@
 <div class="overlay" id="modal" hidden></div>
 <script src="app.js"></script>
 <script>
-if (!localStorage.getItem('token')) location.href = '/login.html';
+if (!localStorage.getItem('token')) goToLogin();
 const id = new URLSearchParams(location.search).get('id');
 const host = document.getElementById('lists'), err = document.getElementById('error');
 const show = (e) => (err.textContent = e.message);
@@ -27,7 +27,8 @@ async function openCard(cardId) {
   overlay.replaceChildren(); overlay.hidden = false;
   const msg = h('p', { className: 'error' });
   const fail = (e) => { msg.textContent = e.message; };
-  const close = () => { overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null; load(); };
+  history.replaceState(null, '', '/board.html?id=' + id + '&card=' + cardId);
+  const close = () => { history.replaceState(null, '', '/board.html?id=' + id); overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null; load(); };
   overlay.onclick = (e) => { if (e.target === overlay) close(); };
   document.onkeydown = (e) => { if (e.key === 'Escape') close(); };
 
@@ -36,6 +37,12 @@ async function openCard(cardId) {
   const save = (fields) => { pending = pending.then(() => api('/cards/' + cardId, { method: 'PATCH', body: fields })).catch(fail); };
   const act = async (fn) => { msg.textContent = ''; try { await pending; await fn(); openCard(cardId); } catch (e) { fail(e); } };
 
+  const copyBtn = h('button', { className: 'secondary', type: 'button', title: 'Copy a link to this card (people on this board can open it)', textContent: '\u{1F517} Copy link',
+    onclick: async () => {
+      const url = location.origin + '/board.html?id=' + id + '&card=' + cardId;
+      try { await navigator.clipboard.writeText(url); copyBtn.textContent = '\u2713 Link copied'; setTimeout(() => { copyBtn.textContent = '\u{1F517} Copy link'; }, 2000); }
+      catch { prompt('Copy this link:', url); }
+    } });
   const title = h('input', { className: 'big', value: card.title, maxLength: 200, disabled: !canEdit });
   title.onchange = () => { if (title.value.trim()) save({ title: title.value }); else title.value = card.title; };
 
@@ -70,7 +77,7 @@ async function openCard(cardId) {
   const bar = h('div', { className: 'bar' }, h('div', { style: 'width:' + (card.items.length ? Math.round(done / card.items.length * 100) : 0) + '%' }));
 
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
-    h('div', { className: 'row' }, title, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
+    h('div', { className: 'row' }, title, copyBtn, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
     ...(canEdit ? [] : [h('p', { className: 'hint', textContent: 'You have view-only access to this board.' })]),
     h('h3', { textContent: 'Labels' }), labels, ...(canEdit ? [labelForm] : []),
     h('h3', { textContent: 'Priority' }), h('div', { className: 'row' }, priority),
@@ -185,6 +192,8 @@ api('/invitations').then((list) => {
 }).catch(() => {});
 api('/boards/' + id).then((b) => { document.getElementById('name').textContent = b.title; document.title = b.title;
   canEdit = b.role !== 'viewer';
+  const want = new URLSearchParams(location.search).get('card');
+  if (want) setTimeout(() => openCard(Number(want)), 0); // opened from a shared card link
   if (!canEdit) { const t = document.getElementById('role-tag'); t.textContent = 'View only'; t.hidden = false; } return load(); })
   .catch((e) => { show(e); });
 </script>
