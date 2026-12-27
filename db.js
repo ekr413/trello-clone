@@ -73,6 +73,21 @@ CREATE TABLE IF NOT EXISTS comments (
   edited_at TEXT
 );
 CREATE INDEX IF NOT EXISTS comments_by_card ON comments(card_id, id);
+-- What happened that a person should hear about (shown under the bell).
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  board_id INTEGER REFERENCES boards(id) ON DELETE CASCADE,
+  card_id INTEGER REFERENCES cards(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT '',
+  extra TEXT,
+  link TEXT NOT NULL DEFAULT '/boards.html',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS notifications_by_user ON notifications(user_id, id);
 CREATE TABLE IF NOT EXISTS card_labels (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,

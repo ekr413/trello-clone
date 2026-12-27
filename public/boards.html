@@ -11,7 +11,7 @@
 <form class="new" id="new"><input id="title" placeholder="New board title" maxlength="100" required><button type="submit">Create board</button></form>
 <p class="error" id="error"></p>
 </main>
-<script src="app.js"></script><script src="live.js"></script>
+<script src="app.js"></script><script src="notifications.js"></script><script src="live.js"></script>
 <script>
 if (!localStorage.getItem('token')) location.href = '/login.html';
 const list = document.getElementById('boards'), box = document.getElementById('invites'), err = document.getElementById('error');

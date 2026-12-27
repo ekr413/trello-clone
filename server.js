@@ -5,6 +5,7 @@ app.use(express.json());
 const live = require('./live');
 app.use('/api', live.middleware);
 app.use('/api/shared', require('./routes/shared'));
+app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/boards', require('./routes/boards'));
 app.use('/api/invitations', require('./routes/invitations'));

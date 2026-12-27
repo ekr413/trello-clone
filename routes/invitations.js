@@ -2,6 +2,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { notify } = require('../notify');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -14,7 +15,7 @@ router.get('/', (req, res) => {
 
 function answer(status) {
   return (req, res) => {
-    const inv = db.prepare('SELECT id, board_id, card_id, status, role FROM invitations WHERE id = ? AND invitee_id = ?').get(req.params.id, req.user.id);
+    const inv = db.prepare('SELECT id, board_id, card_id, inviter_id, status, role FROM invitations WHERE id = ? AND invitee_id = ?').get(req.params.id, req.user.id);
     if (!inv) return res.status(404).json({ error: 'Not found' });
     if (inv.status !== 'pending') return res.status(409).json({ error: 'You already answered this invitation.' });
     db.transaction(() => {
@@ -22,6 +23,8 @@ function answer(status) {
       if (status === 'accepted' && inv.card_id) db.prepare('INSERT OR IGNORE INTO card_members (card_id, user_id, role) VALUES (?, ?, ?)').run(inv.card_id, req.user.id, inv.role);
       else if (status === 'accepted') db.prepare('INSERT OR IGNORE INTO board_members (board_id, user_id, role) VALUES (?, ?, ?)').run(inv.board_id, req.user.id, inv.role);
     })();
+    const what = inv.card_id ? db.prepare('SELECT title FROM cards WHERE id = ?').get(inv.card_id) : db.prepare('SELECT title FROM boards WHERE id = ?').get(inv.board_id);
+    notify(inv.inviter_id, { type: status === 'accepted' ? 'invite_accepted' : 'invite_declined', actorId: req.user.id, boardId: inv.board_id, cardId: inv.card_id, title: what ? what.title : '' });
     res.json({ id: inv.id, status, board_id: inv.board_id, card_id: inv.card_id });
   };
 }

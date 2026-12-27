@@ -352,3 +352,28 @@ input.inline-edit{font:inherit;font-weight:inherit;padding:2px 6px;margin:-3px -
 .duetoday button{padding:4px 12px;font-size:.82rem;border-radius:999px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .duetoday .none{color:var(--muted);font-size:.85rem}
 .badge.today{background:#f59e0b;color:#1f1300;font-weight:700}
+
+.bellwrap{position:relative;display:inline-block;margin-right:8px;vertical-align:middle}
+.bell-btn{position:relative;padding:6px 10px}
+.bell-count{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:.68rem;font-weight:700;line-height:18px;text-align:center;box-sizing:border-box}
+.bell-count[hidden]{display:none}
+.bellpanel{position:absolute;right:0;top:calc(100% + 8px);width:min(380px,90vw);max-height:70vh;overflow:auto;background:var(--surface);color:var(--ink);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.35);z-index:40;text-align:left}
+.bellpanel[hidden]{display:none}
+.bellhead{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+.nitem{display:flex;gap:10px;padding:10px 14px;text-decoration:none;color:inherit;border-bottom:1px solid var(--line)}
+.nitem:hover{background:var(--lane)}
+.nitem.unread{background:var(--over-bg)}
+.ndot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:transparent}
+.nitem.unread .ndot{background:var(--primary)}
+.ntext{display:flex;flex-direction:column;gap:2px;min-width:0;word-break:break-word}
+.ntext small{color:var(--muted)}
+.nempty{padding:18px 14px;margin:0}
+.toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:60;max-width:min(360px,calc(100vw - 32px))}
+.toast{background:#1f2937;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);text-decoration:none;font-size:.9rem;border-left:4px solid var(--primary)}
+/* the bell sits inside <header>, whose generic span/a styles (faded, white) must not leak into it */
+.bellwrap, .bellwrap span, .bellpanel a { opacity: 1; }
+.bellwrap span { margin-right: 0; font-size: inherit; }
+.bellwrap .bell-count { font-size: .68rem; }
+.bellpanel a, .bellpanel a:hover { color: var(--ink); text-decoration: none; }
+.bellpanel .ntext small { font-size: .75rem; }
+.bellwrap { margin-right: 8px; }

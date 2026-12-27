@@ -3,6 +3,8 @@ const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { sendInvite } = require('../mailer');
 const live = require('../live');
+const { notify, commentAudience } = require('../notify');
+const cardInfo = (id) => db.prepare('SELECT c.title, l.board_id FROM cards c JOIN lists l ON l.id = c.list_id WHERE c.id = ?').get(id);
 const router = express.Router();
 const whoAmI = (id) => { const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(id); return u.name || u.email; };
 router.use(requireAuth);
@@ -161,7 +163,8 @@ router.post('/:id/assignees', (req, res) => {
   if (!canManage(req)) return blocked(res, boardRoleForCard(req.params.id, req.user.id)) || res.status(404).json({ error: 'Not found' });
   const uid = Number(req.body.user_id);
   if (!Number.isInteger(uid) || !roleForCard(req.params.id, uid)) return res.status(400).json({ error: 'That person does not have access to this card.' });
-  db.prepare('INSERT OR IGNORE INTO card_assignees (card_id, user_id) VALUES (?, ?)').run(req.params.id, uid);
+  const added = db.prepare('INSERT OR IGNORE INTO card_assignees (card_id, user_id) VALUES (?, ?)').run(req.params.id, uid).changes;
+  if (added) { const ci = cardInfo(req.params.id); notify(uid, { type: 'assigned', actorId: req.user.id, boardId: ci.board_id, cardId: Number(req.params.id), title: ci.title }); }
   res.status(201).json({ user_id: uid });
 });
 
@@ -188,6 +191,8 @@ router.post('/:id/comments', (req, res) => {
   const body = cleanBody(req.body.body);
   if (!body) return res.status(400).json({ error: 'Write a comment (up to 2000 characters).' });
   const id = db.prepare('INSERT INTO comments (card_id, user_id, body) VALUES (?, ?, ?)').run(req.params.id, req.user.id, body).lastInsertRowid;
+  const ci = cardInfo(req.params.id);
+  for (const uid of commentAudience(Number(req.params.id), req.user.id)) notify(uid, { type: 'comment', actorId: req.user.id, boardId: ci.board_id, cardId: Number(req.params.id), title: ci.title });
   res.status(201).json({ id });
 });
 router.patch('/:id/comments/:cid', (req, res) => {
@@ -239,6 +244,7 @@ router.post('/:id/invites', async (req, res) => {
     if (db.prepare("SELECT 1 FROM invitations WHERE card_id = ? AND invitee_id = ? AND status = 'pending'").get(card.id, user.id)) return res.status(409).json({ error: 'That person already has a pending invitation.' });
     const id = db.prepare('INSERT INTO invitations (board_id, card_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?, ?)').run(card.board_id, card.id, req.user.id, user.id, role).lastInsertRowid;
     live.toUser(user.id, { type: 'refresh' });
+    { const ci = cardInfo(card.id); notify(user.id, { type: 'invite', actorId: req.user.id, boardId: ci.board_id, cardId: card.id, title: ci.title, extra: role }); }
     const mail = await sendInvite({ userId: req.user.id, to: email, inviter: whoAmI(req.user.id), what: 'card', title: db.prepare('SELECT title FROM cards WHERE id = ?').get(card.id).title, role, hasAccount: true });
     return res.status(201).json({ id: 'i' + id, email, role, mail });
   }
@@ -264,6 +270,7 @@ router.patch('/:id/members/:userId', (req, res) => {
   if (!ROLES.includes(req.body.role)) return res.status(400).json({ error: 'Role must be editor or viewer.' });
   const r = db.prepare('UPDATE card_members SET role = ? WHERE card_id = ? AND user_id = ?').run(req.body.role, req.params.id, Number(req.params.userId));
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  { const ci = cardInfo(req.params.id); notify(Number(req.params.userId), { type: 'role_changed', actorId: req.user.id, boardId: ci.board_id, cardId: Number(req.params.id), title: ci.title, extra: req.body.role }); }
   res.json({ user_id: Number(req.params.userId), role: req.body.role });
 });
 
@@ -274,6 +281,7 @@ router.delete('/:id/members/:userId', (req, res) => {
   const r = db.prepare('DELETE FROM card_members WHERE card_id = ? AND user_id = ?').run(req.params.id, target);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
   if (!boardRoleForCard(req.params.id, target)) db.prepare('DELETE FROM card_assignees WHERE card_id = ? AND user_id = ?').run(req.params.id, target);
+  if (target !== req.user.id) { const ci = cardInfo(req.params.id); notify(target, { type: 'removed', actorId: req.user.id, boardId: ci.board_id, title: ci.title }); }
   res.status(204).end();
 });
 

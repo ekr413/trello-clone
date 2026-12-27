@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { access, ROLES, roleForBoard, blocked } = require('../access');
 const { sendInvite } = require('../mailer');
 const live = require('../live');
+const { notify } = require('../notify');
 const router = express.Router();
 const whoAmI = (id) => { const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(id); return u.name || u.email; };
 router.use(requireAuth);
@@ -88,6 +89,7 @@ router.post('/:id/invites', async (req, res) => {
   const id = db.prepare('INSERT INTO invitations (board_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?)')
     .run(req.params.id, req.user.id, user.id, role).lastInsertRowid;
   live.toUser(user.id, { type: 'refresh' }); // their open pages show the new invitation at once
+  notify(user.id, { type: 'invite', actorId: req.user.id, boardId: Number(req.params.id), title: db.prepare('SELECT title FROM boards WHERE id = ?').get(req.params.id).title, extra: role });
   const mail = await sendInvite({ userId: req.user.id, to: user.email, inviter: whoAmI(req.user.id), what: 'board', title: db.prepare('SELECT title FROM boards WHERE id = ?').get(req.params.id).title, role, hasAccount: true });
   res.status(201).json({ id, email: user.email, role, mail });
 });
@@ -98,6 +100,7 @@ router.patch('/:id/members/:userId', (req, res) => {
   if (!ROLES.includes(req.body.role)) return res.status(400).json({ error: 'Role must be editor or viewer.' });
   const r = db.prepare('UPDATE board_members SET role = ? WHERE board_id = ? AND user_id = ?').run(req.body.role, req.params.id, Number(req.params.userId));
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  notify(Number(req.params.userId), { type: 'role_changed', actorId: req.user.id, boardId: Number(req.params.id), title: db.prepare('SELECT title FROM boards WHERE id = ?').get(req.params.id).title, extra: req.body.role });
   res.json({ user_id: Number(req.params.userId), role: req.body.role });
 });
 
@@ -117,6 +120,7 @@ router.delete('/:id/members/:userId', (req, res) => {
   if (!owns(req) || !(isOwner(req) || target === req.user.id)) return res.status(404).json({ error: 'Not found' });
   const r = db.prepare('DELETE FROM board_members WHERE board_id = ? AND user_id = ?').run(req.params.id, target);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  if (target !== req.user.id) notify(target, { type: 'removed', actorId: req.user.id, boardId: Number(req.params.id), title: db.prepare('SELECT title FROM boards WHERE id = ?').get(req.params.id).title });
   // they can no longer open these cards (unless the card was also shared with them directly), so unassign them
   db.prepare(`DELETE FROM card_assignees WHERE user_id = ? AND card_id IN (SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = ?)
     AND card_id NOT IN (SELECT card_id FROM card_members WHERE user_id = ?)`).run(target, req.params.id, target);

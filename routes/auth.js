@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { sign, requireAuth } = require('../middleware/auth');
+const { notify } = require('./../notify');
 const router = express.Router();
 
 const valid = (e, p) =>
@@ -23,6 +24,7 @@ router.post('/signup', (req, res) => {
   const id = db.prepare('INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)').run(email, name, hash).lastInsertRowid;
   // Anyone who invited this address before it had an account: turn those into normal invitations to accept or decline.
   const waiting = db.prepare('SELECT board_id, card_id, inviter_id, role FROM email_invites WHERE email = ?').all(email);
+  for (const w of waiting) { const t = w.card_id ? db.prepare('SELECT title FROM cards WHERE id = ?').get(w.card_id) : db.prepare('SELECT title FROM boards WHERE id = ?').get(w.board_id); if (t) notify(id, { type: 'invite', actorId: w.inviter_id, boardId: w.board_id, cardId: w.card_id, title: t.title, extra: w.role }); }
   for (const w of waiting) db.prepare('INSERT OR IGNORE INTO invitations (board_id, card_id, inviter_id, invitee_id, role) VALUES (?, ?, ?, ?, ?)').run(w.board_id, w.card_id, w.inviter_id, id, w.role);
   db.prepare('DELETE FROM email_invites WHERE email = ?').run(email);
   res.status(201).json({ token: sign({ id, email }) });
