@@ -1,21 +1,77 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { access } = require('../access');
 const router = express.Router();
 router.use(requireAuth);
 
 const title = (t) => (typeof t === 'string' && t.trim() && t.trim().length <= 100 ? t.trim() : null);
 
+// Boards I own plus boards shared with me (accepted invitations).
 router.get('/', (req, res) => {
-  res.json(db.prepare('SELECT id, title, created_at FROM boards WHERE user_id = ? ORDER BY id').all(req.user.id));
+  const rows = db.prepare(
+    `SELECT b.id, b.title, b.created_at, b.user_id = ? AS owned, u.email AS owner_email
+     FROM boards b JOIN users u ON u.id = b.user_id WHERE ${access('b.id')} ORDER BY b.id`).all(req.user.id, req.user.id, req.user.id);
+  res.json(rows.map((r) => ({ ...r, owned: !!r.owned })));
 });
 
-const owns = (req) => db.prepare('SELECT 1 FROM boards WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+// Owner or member: may view and edit lists and cards.
+const owns = (req) => db.prepare(`SELECT 1 FROM boards WHERE id = ? AND ${access('id')}`).get(req.params.id, req.user.id, req.user.id);
+// Owner only: rename, delete, invite, remove others.
+const isOwner = (req) => db.prepare('SELECT 1 FROM boards WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
 
 router.get('/:id', (req, res) => {
-  const b = db.prepare('SELECT id, title FROM boards WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  const b = db.prepare(`SELECT id, title, user_id = ? AS owned FROM boards WHERE id = ? AND ${access('id')}`)
+    .get(req.user.id, req.params.id, req.user.id, req.user.id);
   if (!b) return res.status(404).json({ error: 'Not found' });
-  res.json(b);
+  res.json({ ...b, owned: !!b.owned });
+});
+
+router.get('/:id/members', (req, res) => {
+  const b = db.prepare(
+    `SELECT b.user_id AS owner_id, u.email AS owner_email FROM boards b JOIN users u ON u.id = b.user_id
+     WHERE b.id = ? AND ${access('b.id')}`).get(req.params.id, req.user.id, req.user.id);
+  if (!b) return res.status(404).json({ error: 'Not found' });
+  const owned = b.owner_id === req.user.id;
+  const members = db.prepare(
+    'SELECT u.id, u.email FROM board_members m JOIN users u ON u.id = m.user_id WHERE m.board_id = ? ORDER BY u.email').all(req.params.id);
+  const invites = owned ? db.prepare(
+    `SELECT i.id, u.email FROM invitations i JOIN users u ON u.id = i.invitee_id
+     WHERE i.board_id = ? AND i.status = 'pending' ORDER BY i.id`).all(req.params.id) : [];
+  res.json({ owner: { id: b.owner_id, email: b.owner_email }, members, invites, you: req.user.id, owned });
+});
+
+// Invite a registered user, by email, to share this board. They answer from the app (Accept / Decline).
+router.post('/:id/invites', (req, res) => {
+  if (!isOwner(req)) return res.status(404).json({ error: 'Not found' });
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!email) return res.status(400).json({ error: 'Enter an email address.' });
+  const user = db.prepare('SELECT id, email FROM users WHERE email = ?').get(email);
+  if (!user) return res.status(404).json({ error: 'No registered user has that email.' });
+  if (user.id === req.user.id) return res.status(400).json({ error: "You can't invite yourself." });
+  if (db.prepare('SELECT 1 FROM board_members WHERE board_id = ? AND user_id = ?').get(req.params.id, user.id))
+    return res.status(409).json({ error: 'That person is already a member.' });
+  if (db.prepare("SELECT 1 FROM invitations WHERE board_id = ? AND invitee_id = ? AND status = 'pending'").get(req.params.id, user.id))
+    return res.status(409).json({ error: 'That person already has a pending invitation.' });
+  const id = db.prepare('INSERT INTO invitations (board_id, inviter_id, invitee_id) VALUES (?, ?, ?)')
+    .run(req.params.id, req.user.id, user.id).lastInsertRowid;
+  res.status(201).json({ id, email: user.email });
+});
+
+router.delete('/:id/invites/:inviteId', (req, res) => {
+  if (!isOwner(req)) return res.status(404).json({ error: 'Not found' });
+  const r = db.prepare("DELETE FROM invitations WHERE id = ? AND board_id = ? AND status = 'pending'").run(req.params.inviteId, req.params.id);
+  if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  res.status(204).end();
+});
+
+// The owner can remove a member; a member can remove themselves (leave).
+router.delete('/:id/members/:userId', (req, res) => {
+  const target = Number(req.params.userId);
+  if (!owns(req) || !(isOwner(req) || target === req.user.id)) return res.status(404).json({ error: 'Not found' });
+  const r = db.prepare('DELETE FROM board_members WHERE board_id = ? AND user_id = ?').run(req.params.id, target);
+  if (!r.changes) return res.status(404).json({ error: 'Not found' });
+  res.status(204).end();
 });
 
 router.get('/:id/lists', (req, res) => {

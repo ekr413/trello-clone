@@ -5,10 +5,11 @@ const router = express.Router();
 router.use(requireAuth);
 
 const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
-const own = `id = ? AND list_id IN (SELECT l.id FROM lists l JOIN boards b ON b.id = l.board_id WHERE b.user_id = ?)`;
+const { access } = require('../access');
+const own = `id = ? AND list_id IN (SELECT l.id FROM lists l WHERE ${access('l.board_id')})`;
 const PRIORITIES = ['low', 'medium', 'high'];
 const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, priority, position FROM cards WHERE ${own}`)
-  .get(req.params.id, req.user.id);
+  .get(req.params.id, req.user.id, req.user.id);
 
 function validDate(s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -77,7 +78,7 @@ router.patch('/:id/move', (req, res) => {
 
   const card = db.prepare(
     `SELECT c.id, c.list_id, l.board_id FROM cards c JOIN lists l ON l.id = c.list_id
-     JOIN boards b ON b.id = l.board_id WHERE c.id = ? AND b.user_id = ?`).get(req.params.id, req.user.id);
+     WHERE c.id = ? AND ${access('l.board_id')}`).get(req.params.id, req.user.id, req.user.id);
   const target = db.prepare('SELECT id FROM lists WHERE id = ? AND board_id = ?').get(listId, card && card.board_id);
   if (!card || !target) return res.status(404).json({ error: 'Not found' });
 
@@ -95,7 +96,7 @@ router.patch('/:id/move', (req, res) => {
 });
 
 router.delete('/:id', (req, res) => {
-  const r = db.prepare(`DELETE FROM cards WHERE ${own}`).run(req.params.id, req.user.id);
+  const r = db.prepare(`DELETE FROM cards WHERE ${own}`).run(req.params.id, req.user.id, req.user.id);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });

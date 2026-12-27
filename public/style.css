@@ -194,3 +194,22 @@ button.x:hover { background: none; color: var(--danger); }
 .cardbox.p-low { border-left: 4px solid #3b82f6; }
 .cardbox.p-medium { border-left: 4px solid #f59e0b; }
 .cardbox.p-high { border-left: 4px solid #ef4444; }
+
+/* Sharing: invitations and members */
+.invites { background: var(--surface); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 24px; box-shadow: var(--shadow); border-left: 5px solid #f59e0b; }
+.invites[hidden] { display: none; }
+.invites h2 { margin: 0 0 10px; font-size: 1rem; }
+.invite { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
+.invite + .invite { border-top: 1px solid var(--line); }
+.invite div { display: flex; gap: 8px; }
+.board.shared { border-top-color: #14b8a6; }
+.board .owner { color: var(--muted); font-size: .8rem; margin-top: -6px; }
+header #inv { background: #f59e0b; color: #1c1917; padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 700; opacity: 1; }
+header #inv[hidden] { display: none; }
+header #members { padding: 5px 12px; font-size: .85rem; }
+.dlg-title { margin: 0; flex: 1; font-size: 1.25rem; }
+.person { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.person .who { flex: 1; word-break: break-all; }
+.person .tag { font-size: .75rem; color: var(--muted); background: var(--badge-bg); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.person button { padding: 4px 10px; font-size: .8rem; }
+.dialog .hint { margin: 0; font-size: .82rem; color: var(--muted); }

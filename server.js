@@ -4,6 +4,7 @@ const app = express();
 app.use(express.json());
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/boards', require('./routes/boards'));
+app.use('/api/invitations', require('./routes/invitations'));
 app.use('/api/lists', require('./routes/lists'));
 app.use('/api/cards', require('./routes/cards'));
 app.use('/api', require('./routes/details'));

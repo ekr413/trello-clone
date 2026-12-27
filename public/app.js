@@ -25,8 +25,11 @@ function authForm(path) {
       localStorage.setItem('token', token);
       // Land straight on a board: the first existing one, or a new default board.
       const boards = await api('/boards');
-      const board = boards[0] || await api('/boards', { method: 'POST', body: { title: 'My first board' } });
+      const board = boards.find((b) => b.owned) || boards[0] || await api('/boards', { method: 'POST', body: { title: 'My first board' } });
       location.href = '/board.html?id=' + board.id;
     } catch (ex) { err.textContent = ex.message; }
   });
 }
+
+// Tiny DOM helper: h('div', { className: 'x' }, child1, child2)
+function h(tag, props = {}, ...kids) { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; }

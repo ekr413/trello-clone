@@ -2,19 +2,19 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { access } = require('../access');
 const router = express.Router();
 
-const mine = `card_id IN (SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id
-  JOIN boards b ON b.id = l.board_id WHERE b.user_id = ?)`;
+const mine = `card_id IN (SELECT c.id FROM cards c JOIN lists l ON l.id = c.list_id WHERE ${access('l.board_id')})`;
 
 router.delete('/labels/:id', requireAuth, (req, res) => {
-  const r = db.prepare(`DELETE FROM card_labels WHERE id = ? AND ${mine}`).run(req.params.id, req.user.id);
+  const r = db.prepare(`DELETE FROM card_labels WHERE id = ? AND ${mine}`).run(req.params.id, req.user.id, req.user.id);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
 
 router.patch('/items/:id', requireAuth, (req, res) => {
-  const item = db.prepare(`SELECT text, done FROM checklist_items WHERE id = ? AND ${mine}`).get(req.params.id, req.user.id);
+  const item = db.prepare(`SELECT text, done FROM checklist_items WHERE id = ? AND ${mine}`).get(req.params.id, req.user.id, req.user.id);
   if (!item) return res.status(404).json({ error: 'Not found' });
   let { text, done } = req.body;
   if (text === undefined) text = item.text;
@@ -27,7 +27,7 @@ router.patch('/items/:id', requireAuth, (req, res) => {
 });
 
 router.delete('/items/:id', requireAuth, (req, res) => {
-  const r = db.prepare(`DELETE FROM checklist_items WHERE id = ? AND ${mine}`).run(req.params.id, req.user.id);
+  const r = db.prepare(`DELETE FROM checklist_items WHERE id = ? AND ${mine}`).run(req.params.id, req.user.id, req.user.id);
   if (!r.changes) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
