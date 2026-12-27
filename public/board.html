@@ -112,7 +112,14 @@ async function load() {
     del.onclick = async () => {
       if (confirm('Delete list "' + l.title + '"?')) { try { await api('/lists/' + l.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }
     };
-    if (canEdit) actions.append(rename, del);
+    if (canEdit) {
+      actions.append(rename, del);
+      name.title = 'Double-click to rename';
+      name.ondblclick = () => editInPlace(name, l.title, 100, async (t) => {
+        try { await api('/lists/' + l.id, { method: 'PATCH', body: { title: t } }); } catch (e) { show(e); }
+        load();
+      });
+    }
     el.append(name, actions);
     for (const c of cards.filter((c) => c.list_id === l.id)) {
       const ce = document.createElement('div'); ce.className = 'cardbox';
@@ -120,14 +127,22 @@ async function load() {
       ce.ondragstart = (e) => { dragging = c.id; e.dataTransfer.setData('text/plain', String(c.id)); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => ce.classList.add('dragging'), 0); };
       ce.ondragend = () => { dragging = null; ce.classList.remove('dragging'); };
       if (c.labels.length) ce.append(h('div', { className: 'labels' }, ...c.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color, textContent: k.name, title: k.name }))));
-      ce.append(h('span', { textContent: c.title }));
+      const ctitle = h('span', { textContent: c.title });
+      if (canEdit) { // single click opens details, double-click renames
+        ctitle.title = 'Double-click to rename';
+        clickOrDouble(ctitle, () => openCard(c.id), () => editInPlace(ctitle, c.title, 200, async (t) => {
+          try { await api('/cards/' + c.id, { method: 'PATCH', body: { title: t } }); } catch (e) { show(e); }
+          load();
+        }));
+      }
+      ce.append(ctitle);
       const badges = [];
       if (c.priority) { ce.classList.add('p-' + c.priority); badges.push(h('span', { className: 'badge prio-' + c.priority, textContent: '\u2691 ' + c.priority[0].toUpperCase() + c.priority.slice(1) })); }
       if (c.due_date) badges.push(h('span', { className: 'badge' + (c.due_date < today() ? ' overdue' : ''), textContent: '\u{1F4C5} ' + fmtDate(c.due_date) }));
       if (c.items_total) badges.push(h('span', { className: 'badge' + (c.items_done === c.items_total ? ' complete' : ''), textContent: '\u2611 ' + c.items_done + '/' + c.items_total }));
       if (c.description) badges.push(h('span', { className: 'badge', textContent: '\u2261', title: 'Has a description' }));
       if (badges.length) ce.append(h('div', { className: 'badges' }, ...badges));
-      ce.onclick = (e) => { if (e.target.tagName !== 'BUTTON') openCard(c.id); };
+      ce.onclick = (e) => { if (e.target.tagName !== 'BUTTON' && !(canEdit && e.target === ctitle) && e.target.tagName !== 'INPUT') openCard(c.id); };
       const ca = document.createElement('div');
       const edit = document.createElement('button'); edit.className = 'secondary'; edit.textContent = 'Details';
       edit.onclick = () => openCard(c.id);

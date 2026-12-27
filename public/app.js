@@ -108,3 +108,33 @@ async function openMembers(boardId, onClose) {
   document.body.appendChild(overlay);
   if (m.owned) email.focus();
 }
+
+// Double-click a title to rename it in place. Enter or clicking away saves, Escape cancels.
+// `save(newTitle)` does the API call and refreshes the page; blank or unchanged titles are ignored.
+function editInPlace(el, current, maxLength, save) {
+  const input = h('input', { className: 'inline-edit', value: current, maxLength });
+  input.style.width = Math.max(el.offsetWidth, 120) + 'px';
+  let finished = false;
+  const finish = (commit) => {
+    if (finished) return; finished = true;
+    const v = input.value.trim();
+    if (commit && v && v !== current) save(v); else input.replaceWith(el);
+  };
+  input.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+  input.onblur = () => finish(true);
+  input.onclick = input.ondblclick = (e) => e.stopPropagation();
+  input.draggable = false;
+  el.replaceWith(input); input.focus(); input.select();
+}
+
+// Run `single` for a plain click and `dbl` for a double-click, without firing `single` twice first.
+function clickOrDouble(el, single, dbl) {
+  let timer = null;
+  el.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // keep "open in new tab" etc.
+    e.preventDefault();
+    if (e.detail > 1) return; // the second click of a double-click
+    clearTimeout(timer); timer = setTimeout(() => single(e), 250);
+  });
+  el.addEventListener('dblclick', (e) => { e.preventDefault(); clearTimeout(timer); dbl(e); });
+}

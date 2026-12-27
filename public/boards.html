@@ -37,6 +37,13 @@ async function loadBoards() {
   if (!boards.length) list.append(h('p', { textContent: 'No boards yet. Create your first one below.' }));
   for (const b of boards) {
     const name = h('a', { href: '/board.html?id=' + b.id, textContent: b.title });
+    if (b.owned) { // double-click the title to rename (a single click still opens the board)
+      name.title = 'Double-click to rename';
+      clickOrDouble(name, () => { location.href = name.href; }, () => editInPlace(name, b.title, 100, async (t) => {
+        try { await api('/boards/' + b.id, { method: 'PATCH', body: { title: t } }); } catch (e) { show(e); }
+        load();
+      }));
+    }
     const actions = h('div');
     const count = b.member_count + 1; // the owner plus accepted members
     const people = count + (count === 1 ? ' person' : ' people');

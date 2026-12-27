@@ -273,3 +273,6 @@ header .settings-btn { margin-right: 8px; white-space: nowrap; }
 
 .tag#role-tag{margin-left:6px}
 .dialog select:disabled,.dialog input:disabled,.dialog textarea:disabled{opacity:.75;cursor:not-allowed}
+
+input.inline-edit{font:inherit;font-weight:inherit;padding:2px 6px;margin:-3px -7px;border-radius:6px;max-width:100%}
+.board a,.cardbox>span,.list>strong{cursor:pointer}
