@@ -78,49 +78,6 @@ async function openCard(cardId) {
     ...(card.items.length ? [bar] : []), ...items, itemForm, msg));
 }
 
-// Members dialog: who can see this board, plus (for the owner) inviting people by email.
-async function openMembers() {
-  let m;
-  try { m = await api('/boards/' + id + '/members'); } catch (e) { return show(e); }
-  const overlay = document.getElementById('modal');
-  overlay.replaceChildren(); overlay.hidden = false;
-  const msg = h('p', { className: 'error' });
-  const close = () => { overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null; load(); };
-  overlay.onclick = (e) => { if (e.target === overlay) close(); };
-  document.onkeydown = (e) => { if (e.key === 'Escape') close(); };
-  const act = async (fn) => { msg.textContent = ''; try { await fn(); openMembers(); } catch (e) { msg.textContent = e.message; } };
-
-  const row = (email, tag, ...buttons) => h('div', { className: 'person' },
-    h('span', { className: 'who', textContent: email }), h('span', { className: 'tag', textContent: tag }), ...buttons);
-  const people = [row(m.owner.email, m.owner.id === m.you ? 'Owner (you)' : 'Owner')];
-  for (const u of m.members) {
-    const mine = u.id === m.you;
-    people.push(row(u.email, mine ? 'Member (you)' : 'Member', (m.owned || mine)
-      ? h('button', {
-        className: 'danger', textContent: mine ? 'Leave' : 'Remove',
-        onclick: async () => {
-          if (!confirm(mine ? 'Leave this board?' : 'Remove ' + u.email + ' from this board?')) return;
-          if (mine) { try { await api('/boards/' + id + '/members/' + u.id, { method: 'DELETE' }); location.href = '/boards.html'; } catch (e) { msg.textContent = e.message; } }
-          else act(() => api('/boards/' + id + '/members/' + u.id, { method: 'DELETE' }));
-        },
-      }) : ''));
-  }
-  for (const i of m.invites) {
-    people.push(row(i.email, 'Invited', h('button', { className: 'secondary', textContent: 'Cancel', onclick: () => act(() => api('/boards/' + id + '/invites/' + i.id, { method: 'DELETE' })) })));
-  }
-
-  const email = h('input', { type: 'email', placeholder: 'Email of a registered user', required: true, maxLength: 200 });
-  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/boards/' + id + '/invites', { method: 'POST', body: { email: email.value } })); } },
-    email, h('button', { textContent: 'Invite' }));
-
-  overlay.append(h('div', { className: 'dialog', role: 'dialog' },
-    h('div', { className: 'row' }, h('h2', { className: 'dlg-title', textContent: 'Board members' }), h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
-    ...people,
-    ...(m.owned ? [h('h3', { textContent: 'Invite someone' }), invite,
-      h('p', { className: 'hint', textContent: 'They will see your invitation in the app and can accept or decline it.' })] : []),
-    msg));
-}
-
 async function load() {
   const [lists, cards] = await Promise.all([api('/boards/' + id + '/lists'), api('/boards/' + id + '/cards')]);
   host.replaceChildren();
@@ -198,7 +155,7 @@ async function load() {
   host.append(form);
 }
 document.getElementById('logout').onclick = () => { localStorage.removeItem('token'); location.href = '/login.html'; };
-document.getElementById('members').onclick = openMembers;
+document.getElementById('members').onclick = () => openMembers(id, load);
 showGreeting().catch(() => {});
 // Let people who land straight on a board know they have invitations waiting.
 api('/invitations').then((list) => {

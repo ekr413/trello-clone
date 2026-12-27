@@ -38,6 +38,15 @@ async function loadBoards() {
   for (const b of boards) {
     const name = h('a', { href: '/board.html?id=' + b.id, textContent: b.title });
     const actions = h('div');
+    const count = b.member_count + 1; // the owner plus accepted members
+    const people = count + (count === 1 ? ' person' : ' people');
+    const meta = b.owned
+      ? (b.member_count || b.pending_count
+        ? people + (b.pending_count ? ' \u00B7 ' + b.pending_count + ' invited' : '')
+        : 'Only you')
+      : people;
+    actions.append(h('button', { className: b.owned ? '' : 'secondary', textContent: b.owned ? 'Share' : 'Members', title: b.owned ? 'Invite people to this board' : 'See who is on this board',
+      onclick: () => openMembers(b.id, load) }));
     if (b.owned) {
       actions.append(
         h('button', { className: 'secondary', textContent: 'Rename', onclick: async () => {
@@ -53,7 +62,8 @@ async function loadBoards() {
       } }));
     }
     list.append(h('div', { className: 'board' + (b.owned ? '' : ' shared') }, name,
-      ...(b.owned ? [] : [h('small', { className: 'owner', textContent: 'Shared by ' + b.owner_email })]), actions));
+      ...(b.owned ? [] : [h('small', { className: 'owner', textContent: 'Shared by ' + b.owner_email })]),
+      h('small', { className: 'meta', textContent: '\u{1F465} ' + meta }), actions));
   }
 }
 

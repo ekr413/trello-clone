@@ -266,3 +266,7 @@ html[data-text="large"] { font-size: 18px; }
 header .settings-btn { margin-right: 8px; white-space: nowrap; }
 
 .settings-foot .note { font-size: .8rem; color: var(--muted); }
+
+.board .meta { color: var(--muted); font-size: .8rem; margin-top: -6px; }
+.board .owner + .meta { margin-top: -10px; }
+.board.shared .owner { margin-top: -6px; }

@@ -52,3 +52,54 @@ async function showGreeting() {
 
 // Tiny DOM helper: h('div', { className: 'x' }, child1, child2)
 function h(tag, props = {}, ...kids) { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; }
+
+// Members dialog for one board: who can see it, and (for the owner) inviting people by email.
+// Used from the board page and from the boards list. `onClose` runs after the dialog closes (to refresh the page).
+async function openMembers(boardId, onClose) {
+  let m;
+  try { m = await api('/boards/' + boardId + '/members'); } catch (e) { return alert(e.message); }
+  const previous = document.getElementById('members-overlay');
+  if (previous) previous.remove();
+  const overlay = h('div', { className: 'overlay', id: 'members-overlay' });
+  const msg = h('p', { className: 'error' });
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); if (onClose) onClose(); }
+  document.addEventListener('keydown', onKey, { once: false });
+  overlay.onclick = (e) => { if (e.target === overlay) close(); };
+  const act = async (fn) => {
+    msg.textContent = '';
+    try { await fn(); document.removeEventListener('keydown', onKey); openMembers(boardId, onClose); } catch (e) { msg.textContent = e.message; }
+  };
+
+  const row = (email, tag, ...buttons) => h('div', { className: 'person' },
+    h('span', { className: 'who', textContent: email }), h('span', { className: 'tag', textContent: tag }), ...buttons);
+  const people = [row(m.owner.email, m.owner.id === m.you ? 'Owner (you)' : 'Owner')];
+  for (const u of m.members) {
+    const mine = u.id === m.you;
+    people.push(row(u.email, mine ? 'Member (you)' : 'Member', (m.owned || mine)
+      ? h('button', {
+        className: 'danger', textContent: mine ? 'Leave' : 'Remove',
+        onclick: async () => {
+          if (!confirm(mine ? 'Leave this board?' : 'Remove ' + u.email + ' from this board?')) return;
+          if (mine) { try { await api('/boards/' + boardId + '/members/' + u.id, { method: 'DELETE' }); location.href = '/boards.html'; } catch (e) { msg.textContent = e.message; } }
+          else act(() => api('/boards/' + boardId + '/members/' + u.id, { method: 'DELETE' }));
+        },
+      }) : ''));
+  }
+  for (const i of m.invites) {
+    people.push(row(i.email, 'Invited', h('button', { className: 'secondary', textContent: 'Cancel', onclick: () => act(() => api('/boards/' + boardId + '/invites/' + i.id, { method: 'DELETE' })) })));
+  }
+
+  const email = h('input', { type: 'email', placeholder: 'Email of a registered user', required: true, maxLength: 200 });
+  const invite = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/boards/' + boardId + '/invites', { method: 'POST', body: { email: email.value } })); } },
+    email, h('button', { textContent: 'Invite' }));
+
+  overlay.append(h('div', { className: 'dialog', role: 'dialog' },
+    h('div', { className: 'row' }, h('h2', { className: 'dlg-title', textContent: 'Board members' }), h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
+    ...people,
+    ...(m.owned ? [h('h3', { textContent: 'Invite someone' }), invite,
+      h('p', { className: 'hint', textContent: 'They will see your invitation in the app and can accept or decline it.' })] : []),
+    msg));
+  document.body.appendChild(overlay);
+  if (m.owned) email.focus();
+}

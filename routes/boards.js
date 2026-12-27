@@ -10,8 +10,10 @@ const title = (t) => (typeof t === 'string' && t.trim() && t.trim().length <= 10
 // Boards I own plus boards shared with me (accepted invitations).
 router.get('/', (req, res) => {
   const rows = db.prepare(
-    `SELECT b.id, b.title, b.created_at, b.user_id = ? AS owned, u.email AS owner_email
-     FROM boards b JOIN users u ON u.id = b.user_id WHERE ${access('b.id')} ORDER BY b.id`).all(req.user.id, req.user.id, req.user.id);
+    `SELECT b.id, b.title, b.created_at, b.user_id = ? AS owned, u.email AS owner_email,
+       (SELECT COUNT(*) FROM board_members m WHERE m.board_id = b.id) AS member_count,
+       (SELECT COUNT(*) FROM invitations i WHERE i.board_id = b.id AND i.status = 'pending' AND b.user_id = ?) AS pending_count
+     FROM boards b JOIN users u ON u.id = b.user_id WHERE ${access('b.id')} ORDER BY b.id`).all(req.user.id, req.user.id, req.user.id, req.user.id);
   res.json(rows.map((r) => ({ ...r, owned: !!r.owned })));
 });
 
