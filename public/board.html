@@ -102,6 +102,7 @@ async function load() {
       if (c.done) ce.classList.add('isdone');
       ce.append(h('div', { className: 'titlerow' }, check, ctitle));
       const badges = [];
+      if (c.started && !c.done) badges.push(h('span', { className: 'badge doing', textContent: '\u25D0 In progress' }));
       if (c.priority) { ce.classList.add('p-' + c.priority); badges.push(h('span', { className: 'badge prio-' + c.priority, textContent: '\u2691 ' + c.priority[0].toUpperCase() + c.priority.slice(1) })); }
       if (c.due_date) {
         const isToday = c.due_date === today() && !c.done;

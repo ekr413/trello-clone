@@ -149,4 +149,8 @@ if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'priori
 if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'done')) {
   db.exec('ALTER TABLE cards ADD COLUMN done INTEGER NOT NULL DEFAULT 0');
 }
+// Card status is To do / In progress / Done. "Done" is the done column; "started" marks work in progress.
+if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'started')) {
+  db.exec('ALTER TABLE cards ADD COLUMN started INTEGER NOT NULL DEFAULT 0');
+}
 module.exports = db;

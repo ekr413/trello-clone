@@ -42,8 +42,10 @@ async function openCardDialog(cardId, opts = {}) {
   const title = h('input', { className: 'big', value: card.title, maxLength: 200, disabled: !canEdit });
   title.onchange = () => { if (title.value.trim()) save({ title: title.value }); else title.value = card.title; };
 
-  const doneBox = h('input', { type: 'checkbox', checked: card.done, disabled: !canEdit, onchange: () => save({ done: doneBox.checked }) });
-  const doneRow = h('label', { className: 'donerow' }, doneBox, 'Done');
+  const status = h('select', { disabled: !canEdit, onchange: () => save({ status: status.value }) },
+    h('option', { value: 'todo', textContent: 'To do' }), h('option', { value: 'in_progress', textContent: 'In progress' }), h('option', { value: 'done', textContent: 'Done' }));
+  status.value = card.status;
+  const statusRow = h('label', { className: 'donerow' }, 'Status', status);
 
   const labelName = h('input', { placeholder: 'New label', maxLength: 30, required: true });
   const labelColor = h('select', {}, ...CARD_COLORS.map((c) => h('option', { value: c, textContent: c })));
@@ -222,7 +224,7 @@ async function openCardDialog(cardId, opts = {}) {
 
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, title, copyBtn, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
-    doneRow,
+    statusRow,
     ...(canEdit ? [] : [h('p', { className: 'hint', textContent: card.via === 'card' ? 'You have view-only access to this card.' : 'You have view-only access to this board.' })]),
     ...assign,
     h('h3', { textContent: 'Labels' }), labels, ...(canEdit ? [labelForm] : []),

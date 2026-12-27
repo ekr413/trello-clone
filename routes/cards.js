@@ -14,7 +14,7 @@ const { access, cardAccess, roleForCard, boardRoleForCard, roleForBoard, blocked
 const own = `id = ? AND ${cardAccess('id')}`;                       // reachable through the board or a direct card share
 const ownByBoard = `id = ? AND list_id IN (SELECT l.id FROM lists l WHERE ${access('l.board_id')})`; // board members only
 const PRIORITIES = ['low', 'medium', 'high'];
-const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, priority, position, done FROM cards WHERE ${own}`)
+const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, priority, position, done, started FROM cards WHERE ${own}`)
   .get(req.params.id, req.user.id, req.user.id, req.user.id);
 
 function validDate(s) {
@@ -35,6 +35,8 @@ router.get('/:id', (req, res) => {
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
   card.done = !!card.done;
+  card.status = card.done ? 'done' : card.started ? 'in_progress' : 'todo';
+  delete card.started;
   card.labels = db.prepare('SELECT id, name, color FROM card_labels WHERE card_id = ? ORDER BY id').all(card.id);
   card.items = db.prepare('SELECT id, text, done FROM checklist_items WHERE card_id = ? ORDER BY position, id')
     .all(card.id).map((i) => ({ ...i, done: !!i.done }));
@@ -71,8 +73,13 @@ router.patch('/:id', (req, res) => {
   if (blocked(res, roleForCard(req.params.id, req.user.id))) return;
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
-  let { title, description, due_date, priority, done } = req.body;
-  if (done === undefined) done = !!card.done;
+  let { title, description, due_date, priority, done, status } = req.body;
+  let started = !!card.started;
+  if (status !== undefined) {
+    if (!['todo', 'in_progress', 'done'].includes(status)) return res.status(400).json({ error: 'Status must be todo, in_progress or done.' });
+    done = status === 'done';
+    if (!done) started = status === 'in_progress';
+  } else if (done === undefined) done = !!card.done;
   else if (typeof done !== 'boolean') return res.status(400).json({ error: 'Done must be true or false.' });
   if (title === undefined) title = card.title;
   if (description === undefined) description = card.description;
@@ -88,8 +95,8 @@ router.patch('/:id', (req, res) => {
   else if (typeof due_date !== 'string' || !validDate(due_date))
     return res.status(400).json({ error: 'Due date must be a valid date (YYYY-MM-DD).' });
   description = description.trim();
-  db.prepare('UPDATE cards SET title = ?, description = ?, due_date = ?, priority = ?, done = ? WHERE id = ?').run(title, description, due_date, priority, done ? 1 : 0, card.id);
-  res.json({ id: card.id, title, description, due_date, priority, done });
+  db.prepare('UPDATE cards SET title = ?, description = ?, due_date = ?, priority = ?, done = ?, started = ? WHERE id = ?').run(title, description, due_date, priority, done ? 1 : 0, started ? 1 : 0, card.id);
+  res.json({ id: card.id, title, description, due_date, priority, done, status: done ? 'done' : started ? 'in_progress' : 'todo' });
 });
 
 router.post('/:id/labels', (req, res) => {
