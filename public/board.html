@@ -5,6 +5,7 @@
 <header><div><a href="boards.html">&larr; Boards</a> &nbsp; <strong id="name"></strong></div><button class="secondary" id="logout">Log out</button></header>
 <p class="error" id="error" style="padding:0 24px"></p>
 <div class="lists" id="lists"></div>
+<div class="overlay" id="modal" hidden></div>
 <script src="app.js"></script>
 <script>
 if (!localStorage.getItem('token')) location.href = '/login.html';
@@ -12,6 +13,65 @@ const id = new URLSearchParams(location.search).get('id');
 const host = document.getElementById('lists'), err = document.getElementById('error');
 const show = (e) => (err.textContent = e.message);
 let dragging = null;
+
+const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
+function h(tag, props = {}, ...kids) { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; }
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function fmtDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
+
+// Card details dialog: title, labels, due date, description, checklist.
+async function openCard(cardId) {
+  let card;
+  try { card = await api('/cards/' + cardId); } catch (e) { return show(e); }
+  const overlay = document.getElementById('modal');
+  overlay.replaceChildren(); overlay.hidden = false;
+  const msg = h('p', { className: 'error' });
+  const fail = (e) => { msg.textContent = e.message; };
+  const close = () => { overlay.hidden = true; overlay.replaceChildren(); document.onkeydown = null; load(); };
+  overlay.onclick = (e) => { if (e.target === overlay) close(); };
+  document.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+
+  // Edits to title/description/due date save as soon as a field changes; other actions wait for them.
+  let pending = Promise.resolve();
+  const save = (fields) => { pending = pending.then(() => api('/cards/' + cardId, { method: 'PATCH', body: fields })).catch(fail); };
+  const act = async (fn) => { msg.textContent = ''; try { await pending; await fn(); openCard(cardId); } catch (e) { fail(e); } };
+
+  const title = h('input', { className: 'big', value: card.title, maxLength: 200 });
+  title.onchange = () => { if (title.value.trim()) save({ title: title.value }); else title.value = card.title; };
+
+  const labelName = h('input', { placeholder: 'New label', maxLength: 30, required: true });
+  const labelColor = h('select', {}, ...COLORS.map((c) => h('option', { value: c, textContent: c })));
+  const labelForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/labels', { method: 'POST', body: { name: labelName.value, color: labelColor.value } })); } },
+    labelName, labelColor, h('button', { textContent: 'Add label' }));
+  const labels = h('div', { className: 'labels' }, ...card.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color }, k.name + ' ',
+    h('button', { className: 'x', textContent: '\u00D7', title: 'Remove label', onclick: () => act(() => api('/labels/' + k.id, { method: 'DELETE' })) }))));
+
+  const due = h('input', { type: 'date', value: card.due_date || '' });
+  due.onchange = () => save({ due_date: due.value });
+  const clearDue = h('button', { className: 'secondary', type: 'button', textContent: 'Clear', onclick: () => { due.value = ''; save({ due_date: '' }); } });
+
+  const desc = h('textarea', { rows: 4, value: card.description, placeholder: 'Add a more detailed description...', maxLength: 5000 });
+  desc.onchange = () => save({ description: desc.value });
+
+  const done = card.items.filter((i) => i.done).length;
+  const items = card.items.map((i) => {
+    const box = h('input', { type: 'checkbox', checked: i.done, onchange: (e) => act(() => api('/items/' + i.id, { method: 'PATCH', body: { done: e.target.checked } })) });
+    return h('div', { className: 'item' + (i.done ? ' done' : '') }, box, h('span', { textContent: i.text }),
+      h('button', { className: 'x', textContent: '\u00D7', title: 'Delete item', onclick: () => act(() => api('/items/' + i.id, { method: 'DELETE' })) }));
+  });
+  const itemText = h('input', { placeholder: 'Add a checklist item', maxLength: 200, required: true });
+  const itemForm = h('form', { className: 'row', onsubmit: (e) => { e.preventDefault(); act(() => api('/cards/' + cardId + '/items', { method: 'POST', body: { text: itemText.value } })); } },
+    itemText, h('button', { textContent: 'Add' }));
+  const bar = h('div', { className: 'bar' }, h('div', { style: 'width:' + (card.items.length ? Math.round(done / card.items.length * 100) : 0) + '%' }));
+
+  overlay.append(h('div', { className: 'dialog', role: 'dialog' },
+    h('div', { className: 'row' }, title, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
+    h('h3', { textContent: 'Labels' }), labels, labelForm,
+    h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, clearDue),
+    h('h3', { textContent: 'Description' }), desc,
+    h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
+    ...(card.items.length ? [bar] : []), ...items, itemForm, msg));
+}
 
 async function load() {
   const [lists, cards] = await Promise.all([api('/boards/' + id + '/lists'), api('/boards/' + id + '/cards')]);
@@ -45,17 +105,17 @@ async function load() {
       ce.draggable = true; ce.dataset.id = c.id;
       ce.ondragstart = (e) => { dragging = c.id; e.dataTransfer.setData('text/plain', String(c.id)); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => ce.classList.add('dragging'), 0); };
       ce.ondragend = () => { dragging = null; ce.classList.remove('dragging'); };
-      const ct = document.createElement('span'); ct.textContent = c.title;
-      ce.append(ct);
-      if (c.description) { const d = document.createElement('small'); d.textContent = c.description; ce.append(d); }
+      if (c.labels.length) ce.append(h('div', { className: 'labels' }, ...c.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color, textContent: k.name, title: k.name }))));
+      ce.append(h('span', { textContent: c.title }));
+      const badges = [];
+      if (c.due_date) badges.push(h('span', { className: 'badge' + (c.due_date < today() ? ' overdue' : ''), textContent: '\u{1F4C5} ' + fmtDate(c.due_date) }));
+      if (c.items_total) badges.push(h('span', { className: 'badge' + (c.items_done === c.items_total ? ' complete' : ''), textContent: '\u2611 ' + c.items_done + '/' + c.items_total }));
+      if (c.description) badges.push(h('span', { className: 'badge', textContent: '\u2261', title: 'Has a description' }));
+      if (badges.length) ce.append(h('div', { className: 'badges' }, ...badges));
+      ce.onclick = (e) => { if (e.target.tagName !== 'BUTTON') openCard(c.id); };
       const ca = document.createElement('div');
-      const edit = document.createElement('button'); edit.className = 'secondary'; edit.textContent = 'Edit';
-      edit.onclick = async () => {
-        const t = prompt('Card title', c.title);
-        if (!t || !t.trim()) return;
-        const d = prompt('Description (optional)', c.description);
-        try { await api('/cards/' + c.id, { method: 'PATCH', body: { title: t, description: d === null ? c.description : d } }); load(); } catch (e) { show(e); }
-      };
+      const edit = document.createElement('button'); edit.className = 'secondary'; edit.textContent = 'Details';
+      edit.onclick = () => openCard(c.id);
       const cdel = document.createElement('button'); cdel.className = 'danger'; cdel.textContent = 'Delete';
       cdel.onclick = async () => {
         if (confirm('Delete card "' + c.title + '"?')) { try { await api('/cards/' + c.id, { method: 'DELETE' }); load(); } catch (e) { show(e); } }

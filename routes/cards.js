@@ -4,20 +4,64 @@ const { requireAuth } = require('../middleware/auth');
 const router = express.Router();
 router.use(requireAuth);
 
+const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
 const own = `id = ? AND list_id IN (SELECT l.id FROM lists l JOIN boards b ON b.id = l.board_id WHERE b.user_id = ?)`;
+const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, position FROM cards WHERE ${own}`)
+  .get(req.params.id, req.user.id);
+
+function validDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+}
+
+// Full card with labels and checklist (for the details dialog).
+router.get('/:id', (req, res) => {
+  const card = getCard(req);
+  if (!card) return res.status(404).json({ error: 'Not found' });
+  card.labels = db.prepare('SELECT id, name, color FROM card_labels WHERE card_id = ? ORDER BY id').all(card.id);
+  card.items = db.prepare('SELECT id, text, done FROM checklist_items WHERE card_id = ? ORDER BY position, id')
+    .all(card.id).map((i) => ({ ...i, done: !!i.done }));
+  res.json(card);
+});
 
 router.patch('/:id', (req, res) => {
-  const card = db.prepare(`SELECT title, description FROM cards WHERE ${own}`).get(req.params.id, req.user.id);
+  const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
-  let { title, description } = req.body;
+  let { title, description, due_date } = req.body;
   if (title === undefined) title = card.title;
   if (description === undefined) description = card.description;
+  if (due_date === undefined) due_date = card.due_date;
   title = typeof title === 'string' ? title.trim() : '';
   if (!title || title.length > 200) return res.status(400).json({ error: 'Title is required (max 200 characters).' });
   if (typeof description !== 'string' || description.length > 5000)
     return res.status(400).json({ error: 'Description must be text (max 5000 characters).' });
-  db.prepare(`UPDATE cards SET title = ?, description = ? WHERE ${own}`).run(title, description.trim(), req.params.id, req.user.id);
-  res.json({ id: Number(req.params.id), title, description: description.trim() });
+  if (due_date === '' || due_date === null) due_date = null;
+  else if (typeof due_date !== 'string' || !validDate(due_date))
+    return res.status(400).json({ error: 'Due date must be a valid date (YYYY-MM-DD).' });
+  description = description.trim();
+  db.prepare('UPDATE cards SET title = ?, description = ?, due_date = ? WHERE id = ?').run(title, description, due_date, card.id);
+  res.json({ id: card.id, title, description, due_date });
+});
+
+router.post('/:id/labels', (req, res) => {
+  const card = getCard(req);
+  if (!card) return res.status(404).json({ error: 'Not found' });
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  if (!name || name.length > 30) return res.status(400).json({ error: 'Label name is required (max 30 characters).' });
+  if (!COLORS.includes(req.body.color)) return res.status(400).json({ error: 'Pick a label color.' });
+  const id = db.prepare('INSERT INTO card_labels (card_id, name, color) VALUES (?, ?, ?)').run(card.id, name, req.body.color).lastInsertRowid;
+  res.status(201).json({ id, name, color: req.body.color });
+});
+
+router.post('/:id/items', (req, res) => {
+  const card = getCard(req);
+  if (!card) return res.status(404).json({ error: 'Not found' });
+  const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
+  if (!text || text.length > 200) return res.status(400).json({ error: 'Item text is required (max 200 characters).' });
+  const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM checklist_items WHERE card_id = ?').get(card.id).p;
+  const id = db.prepare('INSERT INTO checklist_items (card_id, text, position) VALUES (?, ?, ?)').run(card.id, text, pos).lastInsertRowid;
+  res.status(201).json({ id, text, done: false });
 });
 
 // Move a card to a list (same board) at a 0-based index and save the order of both lists.

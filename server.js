@@ -6,6 +6,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/boards', require('./routes/boards'));
 app.use('/api/lists', require('./routes/lists'));
 app.use('/api/cards', require('./routes/cards'));
+app.use('/api', require('./routes/details'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/', (req, res) => res.redirect('/boards.html'));
 const port = process.env.PORT || 3000;

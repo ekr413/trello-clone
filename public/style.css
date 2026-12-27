@@ -33,3 +33,24 @@ header a { color: #fff; }
 .cardbox { cursor: grab; }
 .cardbox.dragging { opacity: .4; }
 .list.over { outline: 2px dashed #0079bf; }
+.labels { display: flex; flex-wrap: wrap; gap: 4px; }
+.lbl { display: inline-block; padding: 2px 8px; border-radius: 3px; color: #fff; font-size: .75rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbl-green { background: #4bce97; color: #172b4d; } .lbl-yellow { background: #e2b203; color: #172b4d; }
+.lbl-orange { background: #f38a3f; color: #172b4d; } .lbl-red { background: #c9372c; }
+.lbl-purple { background: #8f5cd6; } .lbl-blue { background: #1d7afc; }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.badge { font-size: .75rem; color: #5e6c84; padding: 1px 4px; border-radius: 3px; }
+.badge.overdue { background: #c9372c; color: #fff; } .badge.complete { background: #4bce97; color: #172b4d; }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; justify-content: center; align-items: flex-start; padding: 40px 12px; overflow-y: auto; z-index: 10; }
+.overlay[hidden] { display: none; }
+.dialog { background: #f4f5f7; border-radius: 8px; padding: 20px; width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 8px; }
+.dialog h3 { margin: 10px 0 0; font-size: .95rem; }
+.dialog input, .dialog select, .dialog textarea { margin: 0; width: auto; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font: inherit; }
+.dialog textarea { width: 100%; resize: vertical; }
+.dialog .row { display: flex; gap: 8px; } .dialog .row input:not([type=date]) { flex: 1; min-width: 0; }
+.dialog input.big { font-size: 1.2rem; font-weight: 600; }
+.dialog .lbl .x { color: inherit; }
+button.x { background: none; border: 0; padding: 0 4px; color: #5e6c84; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.item { display: flex; align-items: center; gap: 8px; } .item input { padding: 0; } .item span { flex: 1; word-break: break-word; }
+.item.done span { text-decoration: line-through; color: #5e6c84; }
+.bar { height: 8px; background: #dfe1e6; border-radius: 4px; overflow: hidden; } .bar div { height: 100%; background: #4bce97; }
