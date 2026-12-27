@@ -183,3 +183,14 @@ button.x:hover { background: none; color: var(--danger); }
   header { padding: 10px 14px; } main, .lists { padding: 16px 12px; }
   .list, .addlist { width: 260px; } .card { margin-top: 6vh; padding: 24px; }
 }
+
+/* Priority */
+.badge.prio-low { background: #dbeafe; color: #1d4ed8; font-weight: 600; }
+.badge.prio-medium { background: #fef3c7; color: #b45309; font-weight: 600; }
+.badge.prio-high { background: #fee2e2; color: #b91c1c; font-weight: 600; }
+:root[data-theme="dark"] .badge.prio-low { background: rgba(96,165,250,.2); color: #93c5fd; }
+:root[data-theme="dark"] .badge.prio-medium { background: rgba(250,204,21,.18); color: #fde047; }
+:root[data-theme="dark"] .badge.prio-high { background: rgba(248,113,113,.22); color: #fca5a5; }
+.cardbox.p-low { border-left: 4px solid #3b82f6; }
+.cardbox.p-medium { border-left: 4px solid #f59e0b; }
+.cardbox.p-high { border-left: 4px solid #ef4444; }

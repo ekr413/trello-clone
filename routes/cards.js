@@ -6,7 +6,8 @@ router.use(requireAuth);
 
 const COLORS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
 const own = `id = ? AND list_id IN (SELECT l.id FROM lists l JOIN boards b ON b.id = l.board_id WHERE b.user_id = ?)`;
-const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, position FROM cards WHERE ${own}`)
+const PRIORITIES = ['low', 'medium', 'high'];
+const getCard = (req) => db.prepare(`SELECT id, list_id, title, description, due_date, priority, position FROM cards WHERE ${own}`)
   .get(req.params.id, req.user.id);
 
 function validDate(s) {
@@ -28,10 +29,13 @@ router.get('/:id', (req, res) => {
 router.patch('/:id', (req, res) => {
   const card = getCard(req);
   if (!card) return res.status(404).json({ error: 'Not found' });
-  let { title, description, due_date } = req.body;
+  let { title, description, due_date, priority } = req.body;
   if (title === undefined) title = card.title;
   if (description === undefined) description = card.description;
   if (due_date === undefined) due_date = card.due_date;
+  if (priority === undefined) priority = card.priority;
+  if (priority === '' || priority === null) priority = null;
+  else if (!PRIORITIES.includes(priority)) return res.status(400).json({ error: 'Priority must be low, medium or high.' });
   title = typeof title === 'string' ? title.trim() : '';
   if (!title || title.length > 200) return res.status(400).json({ error: 'Title is required (max 200 characters).' });
   if (typeof description !== 'string' || description.length > 5000)
@@ -40,8 +44,8 @@ router.patch('/:id', (req, res) => {
   else if (typeof due_date !== 'string' || !validDate(due_date))
     return res.status(400).json({ error: 'Due date must be a valid date (YYYY-MM-DD).' });
   description = description.trim();
-  db.prepare('UPDATE cards SET title = ?, description = ?, due_date = ? WHERE id = ?').run(title, description, due_date, card.id);
-  res.json({ id: card.id, title, description, due_date });
+  db.prepare('UPDATE cards SET title = ?, description = ?, due_date = ?, priority = ? WHERE id = ?').run(title, description, due_date, priority, card.id);
+  res.json({ id: card.id, title, description, due_date, priority });
 });
 
 router.post('/:id/labels', (req, res) => {

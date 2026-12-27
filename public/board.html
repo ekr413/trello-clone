@@ -46,6 +46,11 @@ async function openCard(cardId) {
   const labels = h('div', { className: 'labels' }, ...card.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color }, k.name + ' ',
     h('button', { className: 'x', textContent: '\u00D7', title: 'Remove label', onclick: () => act(() => api('/labels/' + k.id, { method: 'DELETE' })) }))));
 
+  const priority = h('select', { onchange: () => save({ priority: priority.value }) },
+    h('option', { value: '', textContent: 'None' }), h('option', { value: 'low', textContent: 'Low' }),
+    h('option', { value: 'medium', textContent: 'Medium' }), h('option', { value: 'high', textContent: 'High' }));
+  priority.value = card.priority || '';
+
   const due = h('input', { type: 'date', value: card.due_date || '' });
   due.onchange = () => save({ due_date: due.value });
   const clearDue = h('button', { className: 'secondary', type: 'button', textContent: 'Clear', onclick: () => { due.value = ''; save({ due_date: '' }); } });
@@ -67,6 +72,7 @@ async function openCard(cardId) {
   overlay.append(h('div', { className: 'dialog', role: 'dialog' },
     h('div', { className: 'row' }, title, h('button', { className: 'secondary', textContent: 'Close', onclick: close })),
     h('h3', { textContent: 'Labels' }), labels, labelForm,
+    h('h3', { textContent: 'Priority' }), h('div', { className: 'row' }, priority),
     h('h3', { textContent: 'Due date' }), h('div', { className: 'row' }, due, clearDue),
     h('h3', { textContent: 'Description' }), desc,
     h('h3', { textContent: 'Checklist' + (card.items.length ? ' (' + done + '/' + card.items.length + ')' : '') }),
@@ -108,6 +114,7 @@ async function load() {
       if (c.labels.length) ce.append(h('div', { className: 'labels' }, ...c.labels.map((k) => h('span', { className: 'lbl lbl-' + k.color, textContent: k.name, title: k.name }))));
       ce.append(h('span', { textContent: c.title }));
       const badges = [];
+      if (c.priority) { ce.classList.add('p-' + c.priority); badges.push(h('span', { className: 'badge prio-' + c.priority, textContent: '\u2691 ' + c.priority[0].toUpperCase() + c.priority.slice(1) })); }
       if (c.due_date) badges.push(h('span', { className: 'badge' + (c.due_date < today() ? ' overdue' : ''), textContent: '\u{1F4C5} ' + fmtDate(c.due_date) }));
       if (c.items_total) badges.push(h('span', { className: 'badge' + (c.items_done === c.items_total ? ' complete' : ''), textContent: '\u2611 ' + c.items_done + '/' + c.items_total }));
       if (c.description) badges.push(h('span', { className: 'badge', textContent: '\u2261', title: 'Has a description' }));

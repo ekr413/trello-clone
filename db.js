@@ -46,4 +46,7 @@ CREATE TABLE IF NOT EXISTS checklist_items (
 if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'due_date')) {
   db.exec('ALTER TABLE cards ADD COLUMN due_date TEXT');
 }
+if (!db.prepare('PRAGMA table_info(cards)').all().some((c) => c.name === 'priority')) {
+  db.exec('ALTER TABLE cards ADD COLUMN priority TEXT');
+}
 module.exports = db;

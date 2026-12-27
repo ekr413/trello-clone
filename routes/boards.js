@@ -26,7 +26,7 @@ router.get('/:id/lists', (req, res) => {
 router.get('/:id/cards', (req, res) => {
   if (!owns(req)) return res.status(404).json({ error: 'Not found' });
   const cards = db.prepare(
-    `SELECT c.id, c.list_id, c.title, c.description, c.due_date, c.position,
+    `SELECT c.id, c.list_id, c.title, c.description, c.due_date, c.priority, c.position,
        (SELECT COUNT(*) FROM checklist_items i WHERE i.card_id = c.id) AS items_total,
        (SELECT COUNT(*) FROM checklist_items i WHERE i.card_id = c.id AND i.done = 1) AS items_done
      FROM cards c JOIN lists l ON l.id = c.list_id WHERE l.board_id = ? ORDER BY c.position, c.id`).all(req.params.id);
