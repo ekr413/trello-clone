@@ -50,12 +50,9 @@ async function load() {
       e.preventDefault(); el.classList.remove('over');
       if (!dragging) return;
       const others = [...el.querySelectorAll('.cardbox')].filter((c) => c.dataset.id !== String(dragging));
-      // Columns/Grid stack cards vertically (compare Y); Rows lays them out left-to-right, wrapping (reading order).
-      const rows = document.documentElement.getAttribute('data-layout') === 'rows';
       const index = others.filter((c) => {
         const r = c.getBoundingClientRect();
-        if (!rows) return e.clientY > r.top + r.height / 2;
-        return e.clientY > r.bottom || (e.clientY >= r.top && e.clientX > r.left + r.width / 2);
+        return e.clientY > r.top + r.height / 2;
       }).length;
       try { await api('/cards/' + dragging + '/move', { method: 'PATCH', body: { list_id: l.id, index } }); } catch (ex) { show(ex); }
       load();

@@ -14,7 +14,7 @@ A small Trello-style board app. Node, Express, SQLite and plain HTML/CSS/JavaScr
 - **Share one task:** open a card and use *Share with people* to give someone just that card (checklist, labels, description and all) as Editor or Viewer, by email, with or without an account. They accept the invitation and it appears under *Shared with me*; they never see the rest of the board.
 - **Lists and cards:** add, rename and delete lists (double-click a board, list or card title to rename it in place); add, edit and delete cards; drag cards to reorder them or move them between lists (the order is saved).
 - **Card details:** priority (low, medium, high), description, due date, labels and a checklist. **Copy link** gives a link to the card that anyone on the board can open (they are asked to log in first). **Public link** (optional, off by default) lets you share one card read-only with anyone, no account needed; turn it off any time.
-- **Settings (⚙):** theme (system, light, dark), board layout (columns, grid, rows), list width, density, text size, card buttons, accent color and background. Saved in your browser.
+- **Theme:** light or dark, following your system until you pick one. Saved in your browser.
 
 ## Run
 

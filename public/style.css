@@ -214,58 +214,9 @@ header #members { padding: 5px 12px; font-size: .85rem; }
 .person button { padding: 4px 10px; font-size: .8rem; }
 .dialog .hint { margin: 0; font-size: .82rem; color: var(--muted); }
 
-/* ---------- Settings: layout, sizes, colors (set from the Settings dialog, see theme.js) ---------- */
+/* ---------- Sizes ---------- */
 html { font-size: 16px; }
-html[data-text="small"] { font-size: 14px; }
-html[data-text="large"] { font-size: 18px; }
 :root { --list-w: 290px; --gap: 16px; --pad: 12px; --list-gap: 10px; --card-py: 10px; --card-px: 12px; --card-gap: 7px; }
-:root[data-width="narrow"] { --list-w: 250px; }
-:root[data-width="wide"] { --list-w: 340px; }
-:root[data-density="compact"] { --gap: 10px; --pad: 8px; --list-gap: 6px; --card-py: 6px; --card-px: 10px; --card-gap: 4px; }
-
-/* Board layouts: columns (default, scrolls sideways) / grid (lists wrap) / rows (each list a wide row of cards) */
-:root[data-layout="grid"] .lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--list-w), 1fr)); overflow-x: visible; }
-:root[data-layout="grid"] .list, :root[data-layout="grid"] .addlist { width: auto; max-width: none; }
-:root[data-layout="grid"] .addlist { align-self: start; }
-:root[data-layout="rows"] .lists { flex-direction: column; align-items: stretch; overflow-x: visible; }
-:root[data-layout="rows"] .list { width: auto; max-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: start; }
-:root[data-layout="rows"] .list > strong, :root[data-layout="rows"] .list > div:not(.cardbox), :root[data-layout="rows"] .list > .addcard { grid-column: 1 / -1; }
-:root[data-layout="rows"] .addlist { width: auto; max-width: 440px; }
-
-/* Card buttons: always visible instead of on hover */
-:root[data-cardbtn="always"] .cardbox > div:last-child { position: static; opacity: 1; padding: 0; background: none; box-shadow: none; }
-
-/* Accent color */
-:root[data-accent="teal"] { --primary: #0d9488; --primary-dark: #0f766e; --focus: rgba(13,148,136,.3); }
-:root[data-accent="rose"] { --primary: #e11d48; --primary-dark: #be123c; --focus: rgba(225,29,72,.28); }
-:root[data-accent="orange"] { --primary: #ea580c; --primary-dark: #c2410c; --focus: rgba(234,88,12,.3); }
-:root[data-accent="green"] { --primary: #16a34a; --primary-dark: #15803d; --focus: rgba(22,163,74,.3); }
-:root[data-accent="teal"] .new button, :root[data-accent="rose"] .new button, :root[data-accent="orange"] .new button, :root[data-accent="green"] .new button { background: var(--primary-dark); }
-
-/* Backgrounds (aurora is the default, defined at the top) */
-:root[data-bg="ocean"] { --bg: linear-gradient(135deg, #0ea5e9 0%, #2563eb 55%, #1e3a8a 100%); }
-:root[data-bg="sunset"] { --bg: linear-gradient(135deg, #f97316 0%, #ec4899 55%, #9333ea 100%); }
-:root[data-bg="forest"] { --bg: linear-gradient(135deg, #10b981 0%, #059669 50%, #0f766e 100%); }
-:root[data-bg="slate"] { --bg: linear-gradient(135deg, #64748b 0%, #334155 100%); }
-:root[data-theme="dark"][data-bg="ocean"] { --bg: linear-gradient(135deg, #06121f 0%, #0b2447 55%, #0a1a3a 100%); }
-:root[data-theme="dark"][data-bg="sunset"] { --bg: linear-gradient(135deg, #1c0f14 0%, #4a1230 55%, #2b1245 100%); }
-:root[data-theme="dark"][data-bg="forest"] { --bg: linear-gradient(135deg, #04140e 0%, #0a3b2b 55%, #0b2a2a 100%); }
-:root[data-theme="dark"][data-bg="slate"] { --bg: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); }
-
-/* The Settings dialog itself */
-.setting { margin: 12px 0 0; }
-.setting > label { display: block; margin-bottom: 6px; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
-.seg { display: flex; flex-wrap: wrap; gap: 6px; }
-.seg button { padding: 6px 12px; font-size: .85rem; background: var(--secondary); color: var(--ink); }
-.seg button:hover { background: var(--secondary-hover); }
-.seg button[aria-pressed="true"] { background: var(--primary); color: #fff; }
-.seg.swatches button { width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 3px solid transparent; }
-.seg.swatches button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--surface) inset; }
-.setting .note { margin: 6px 0 0; font-size: .8rem; color: var(--muted); }
-.settings-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
-header .settings-btn { margin-right: 8px; white-space: nowrap; }
-
-.settings-foot .note { font-size: .8rem; color: var(--muted); }
 
 .board .meta { color: var(--muted); font-size: .8rem; margin-top: -6px; }
 .board .owner + .meta { margin-top: -10px; }
